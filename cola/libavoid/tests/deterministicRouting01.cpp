@@ -11,9 +11,7 @@
  * The scene and parameters are the ones given in issue #88: five rectangles,
  * five orthogonal connectors with their ends on shape connection pins.
  *
- * SCAFFOLDING STATE: this test currently reports the outcome instead of
- * failing, so that it can be committed before the containers are changed to
- * order by id.  The assertion is enabled in the follow-up commit.
+ * The test fails if any run produces routes that differ from the first run.
  */
 #include "libavoid/libavoid.h"
 #include "routefingerprint.h"
@@ -249,12 +247,10 @@ int main(int argc, char **argv)
     if (differingRuns == 0)
     {
         printf("result: DETERMINISTIC, all runs produced identical routes\n");
-    }
-    else
-    {
-        printf("result: NON-DETERMINISTIC, %d of %d runs differ from run 0\n",
-                differingRuns, runCount);
+        return 0;
     }
 
-    return 0;
+    fprintf(stderr, "result: NON-DETERMINISTIC, %d of %d runs differ from "
+            "run 0\n", differingRuns, runCount);
+    return 1;
 }
