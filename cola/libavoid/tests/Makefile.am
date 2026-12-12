@@ -88,7 +88,8 @@ check_PROGRAMS = \
 	hola01 \
 	hyperedgeRerouting01 \
 	connectionpinRegression \
-	nudgingNoLeftBdry
+	nudgingNoLeftBdry \
+	deterministicRouting01
 
 # problem_SOURCES = problem.cpp
 
@@ -218,6 +219,8 @@ junction04_SOURCES = junction04.cpp
 connectionpinRegression_SOURCES = connectionpinRegression.cpp
 
 nudgingNoLeftBdry_SOURCES = nudgingNoLeftBdry.cpp
+
+deterministicRouting01_SOURCES = deterministicRouting01.cpp
 
 TESTS = $(check_PROGRAMS)
 

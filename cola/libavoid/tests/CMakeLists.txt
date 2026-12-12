@@ -125,5 +125,6 @@ add_avoid_test(NAME junction04 SOURCES junction04.cpp )
 add_avoid_test(NAME hola01 SOURCES hola01.cpp )
 add_avoid_test(NAME connectionpinRegression SOURCES connectionpinRegression.cpp )
 add_avoid_test(NAME nudgingNoLeftBdry SOURCES nudgingNoLeftBdry.cpp )
+add_avoid_test(NAME deterministicRouting01 SOURCES deterministicRouting01.cpp )
 
 
