@@ -1034,7 +1034,34 @@ bool ConnRef::generatePath(void)
         m_dst_connend->usePinVertex(vertices[vertices.size() - 2]);
     }
     clippedPath.insert(clippedPath.end(), pathBegin, pathEnd);
-    
+
+    // When the A* search finds no path, generateCheckpointsPath() falls back to
+    // a straight line between the endpoints, and for an orthogonal connector
+    // that line is not orthogonal (issue #26).  Insert a bend in every such
+    // segment so the route stays orthogonal; the endpoint positions, which is
+    // where the connector is attached, are kept.
+    if ((m_type == ConnType_Orthogonal) && !clippedPath.empty())
+    {
+        std::vector<Point> orthogonalPath;
+        orthogonalPath.push_back(clippedPath[0]);
+        for (size_t i = 1; i < clippedPath.size(); ++i)
+        {
+            const Point &prev = orthogonalPath[orthogonalPath.size() - 1];
+            const Point &curr = clippedPath[i];
+            if ((prev.x != curr.x) && (prev.y != curr.y))
+            {
+                // Corner point, tagged like a connector point so that the
+                // nudging stages treat it as belonging to this connector.
+                Point bend(prev.x, curr.y);
+                bend.id = m_id;
+                bend.vn = kUnassignedVertexNumber;
+                orthogonalPath.push_back(bend);
+            }
+            orthogonalPath.push_back(curr);
+        }
+        clippedPath.swap(orthogonalPath);
+    }
+
     // Clear visibility edges added for connection pins dummy vertices.
     assignConnectionPinVisibility(false);
 
