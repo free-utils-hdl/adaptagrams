@@ -227,15 +227,22 @@ void ConnRef::setRoutingCheckpoints(const std::vector<Checkpoint>& checkpoints)
 
 void ConnRef::common_updateEndPoint(const unsigned int type, ConnEnd connEnd)
 {
+    // The connEnd is a copy of a ConnEnd that will get disconnected,
+    // so don't leave it looking like it is still connected.  The pin
+    // assignment in the copy belongs to the previous transaction as well, so
+    // clear that too: keeping it would place the endpoint vertex on the pin
+    // instead of at the shape centre, which is where a newly created
+    // connector's vertex goes.  The two start their A* search from different
+    // places and can return different routes of equal length and bends, even
+    // when the input did not change (issue #89).
+    connEnd.m_conn_ref = nullptr;
+    connEnd.m_active_pin = nullptr;
+
     const Point& point = connEnd.position();
     //db_printf("common_updateEndPoint(%d,(pid=%d,vn=%d,(%f,%f)))\n",
     //      type,point.id,point.vn,point.x,point.y);
     COLA_ASSERT((type == (unsigned int) VertID::src) ||
                 (type == (unsigned int) VertID::tar));
-
-    // The connEnd is a copy of a ConnEnd that will get disconnected,
-    // so don't leave it looking like it is still connected.
-    connEnd.m_conn_ref = nullptr;
 
     if (!m_active)
     {
