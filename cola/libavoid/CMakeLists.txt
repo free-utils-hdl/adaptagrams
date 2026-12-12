@@ -81,6 +81,19 @@ target_compile_definitions(${LIB_NAME}
     ${COMMON_COMPILE_DEFINITIONS}
 )
 
+if(BUILD_SHARED_LIBS)
+    # AVOID_EXPORT must expand to dllexport for the library itself, but to
+    # dllimport for everything that links against it, so this has to be private.
+    # Otherwise MSVC rejects the definition of the exported static data members
+    # (C2491) in the consumer, or marks them dllexport there.
+    target_compile_definitions(${LIB_NAME} PRIVATE LIBAVOID_EXPORTS)
+else()
+    # A static library exports nothing, and the definition of the static data
+    # members of an exported class is only allowed where AVOID_EXPORT expands to
+    # nothing, so this has to be visible to consumers too.
+    target_compile_definitions(${LIB_NAME} PUBLIC LIBAVOID_NO_DLL)
+endif()
+
 target_link_options(${LIB_NAME}
     PUBLIC
     ${COMMON_LINK_OPTIONS}

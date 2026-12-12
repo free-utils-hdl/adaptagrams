@@ -10,11 +10,13 @@ set(COMMON_COMPILE_DEFINITIONS
     # No NDEBUG here: CMake already defines it for the Release configurations,
     # and defining it unconditionally would disable COLA_ASSERT in Debug builds
     # too, silently disabling the invariant checks the regression tests rely on.
+    #
+    # Nor LIBAVOID_EXPORTS: it decides whether AVOID_EXPORT expands to
+    # dllexport or dllimport, so it must be set on the libavoid target alone
+    # (see libavoid/CMakeLists.txt) and never be inherited by consumers.
     $<$<PLATFORM_ID:Windows>:NOMINMAX>
     $<$<PLATFORM_ID:Windows>:WIN32>
     $<$<PLATFORM_ID:Windows>:_WINDOWS>
-    $<$<PLATFORM_ID:Windows>:_USRDLL>
-    $<$<PLATFORM_ID:Windows>:LIBAVOID_EXPORTS>
 
     $<$<PLATFORM_ID:Unix>:-Wall>
     $<$<PLATFORM_ID:Unix>:-Wpointer-arith>
