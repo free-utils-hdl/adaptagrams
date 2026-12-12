@@ -87,7 +87,8 @@ check_PROGRAMS = \
 	nudgingSkipsCheckpoint02 \
 	hola01 \
 	hyperedgeRerouting01 \
-	connectionpinRegression
+	connectionpinRegression \
+	nudgingNoLeftBdry
 
 # problem_SOURCES = problem.cpp
 
@@ -215,6 +216,8 @@ junction03_SOURCES = junction03.cpp
 junction04_SOURCES = junction04.cpp
 
 connectionpinRegression_SOURCES = connectionpinRegression.cpp
+
+nudgingNoLeftBdry_SOURCES = nudgingNoLeftBdry.cpp
 
 TESTS = $(check_PROGRAMS)
 
