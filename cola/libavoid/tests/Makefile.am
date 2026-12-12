@@ -90,7 +90,8 @@ check_PROGRAMS = \
 	connectionpinRegression \
 	nudgingNoLeftBdry \
 	deterministicRouting01 \
-	moveShapeToSameRect01
+	moveShapeToSameRect01 \
+	connectionPinCost01
 
 # problem_SOURCES = problem.cpp
 
@@ -224,6 +225,8 @@ nudgingNoLeftBdry_SOURCES = nudgingNoLeftBdry.cpp
 deterministicRouting01_SOURCES = deterministicRouting01.cpp
 
 moveShapeToSameRect01_SOURCES = moveShapeToSameRect01.cpp
+
+connectionPinCost01_SOURCES = connectionPinCost01.cpp
 
 TESTS = $(check_PROGRAMS)
 
