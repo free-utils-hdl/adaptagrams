@@ -6,6 +6,24 @@
 /* File : adaptagrams.i */
 %module(directors="1") adaptagrams
 
+#ifdef SWIGJAVA
+/* Load the native library when the generated JNI class is first used.
+ * SWIG does not emit this itself, so without it the first call into the
+ * library fails with UnsatisfiedLinkError for swig_module_init() and the
+ * caller has to remember to call System.loadLibrary("adaptagrams") first.
+ */
+%pragma(java) jniclasscode=%{
+    static {
+        try {
+            System.loadLibrary("adaptagrams");
+        } catch (UnsatisfiedLinkError e) {
+            System.err.println("Could not load the adaptagrams native library: " + e);
+            throw e;
+        }
+    }
+%}
+#endif
+
 /* Allow target language to subclass and implement virtual methods for
  * these classes.
  */
