@@ -1228,19 +1228,28 @@ class SegmentListWrapper
     public:
         LineSegment *insert(LineSegment segment)
         {
-            SegmentList::iterator found = _list.end();
-            for (SegmentList::iterator curr = _list.begin();
-                    curr != _list.end(); ++curr)
+            // LineSegment::overlaps() requires the two segments to lie on the
+            // same line, so only the segments with this position can be
+            // affected.  Keeping them grouped by position turns the scan into
+            // a scan of one line instead of the whole set; scanning everything
+            // here made the sweep quadratic in the number of segments, which
+            // is what dominated building the orthogonal visibility graph
+            // (issue #39).
+            SegmentList& line = _lines[segment.pos];
+
+            SegmentList::iterator found = line.end();
+            for (SegmentList::iterator curr = line.begin();
+                    curr != line.end(); ++curr)
             {
                 if (curr->overlaps(segment))
                 {
-                    if (found != _list.end())
+                    if (found != line.end())
                     {
                         // This is not the first segment that overlaps,
                         // so we need to merge and then delete an existing
                         // segment.
                         curr->mergeVertInfs(*found);
-                        _list.erase(found);
+                        line.erase(found);
                         found = curr;
                     }
                     else
@@ -1253,21 +1262,45 @@ class SegmentListWrapper
                 }
             }
 
-            if (found == _list.end())
+            if (found == line.end())
             {
                 // Add this line.
-                _list.push_back(segment);
-                return &(_list.back());
+                line.push_back(segment);
+                _flatValid = false;
+                return &(line.back());
             }
 
+            _flatValid = false;
             return &(*found);
         }
+        // All the segments, in sorted order.  Only meaningful after sort(),
+        // and rebuilt from the per-line groups because the sweeps insert far
+        // more often than they read.
         SegmentList& list(void)
         {
-            return _list;
+            return _flat;
+        }
+        void sort(void)
+        {
+            _flat.clear();
+            for (LineMap::iterator it = _lines.begin(); it != _lines.end(); ++it)
+            {
+                _flat.splice(_flat.end(), it->second);
+            }
+            _flat.sort();
+            _flatValid = true;
+        }
+        void clear(void)
+        {
+            _flat.clear();
+            _lines.clear();
+            _flatValid = false;
         }
     private:
-        SegmentList _list;
+        typedef std::map<double, SegmentList> LineMap;
+        LineMap _lines;
+        SegmentList _flat;
+        bool _flatValid;
 };
 
 
@@ -1859,7 +1892,7 @@ extern void generateStaticOrthogonalVisGraph(Router *router)
         delete events[i];
     }
 
-    segments.list().sort();
+    segments.sort();
 
     // Set up the events for the horizontal sweep.
     SegmentListWrapper vertSegments;
@@ -1935,13 +1968,13 @@ extern void generateStaticOrthogonalVisGraph(Router *router)
             }
 
             // Process the merged line segments.
-            vertSegments.list().sort();
+            vertSegments.sort();
             for (SegmentList::iterator curr = vertSegments.list().begin();
                     curr != vertSegments.list().end(); ++curr)
             {
                 intersectSegments(router, segments.list(), *curr);
             }
-            vertSegments.list().clear();
+            vertSegments.clear();
 
             if (i == totalEvents)
             {
@@ -1979,6 +2012,7 @@ extern void generateStaticOrthogonalVisGraph(Router *router)
 
         it = segments.list().erase(it);
     }
+
 }
 
 
@@ -3289,6 +3323,91 @@ void ImproveOrthogonalRoutes::buildOrthogonalNudgingOrderInfo(void)
         connBounds[ind] = connRoutes[ind].offsetBoundingBox(0.0);
     }
 
+    // Both loops below only consider pairs of routes that can interact, and
+    // enumerating every pair to reject it with a bounding box test is still
+    // quadratic in the number of connectors.  Bucket the orthogonal routes by
+    // their x extent instead and query just the buckets a route covers.  The
+    // candidates are sorted by connector index afterwards, so the pairs are
+    // processed in exactly the order the all-pairs loops used.
+    std::vector<size_t> orthoConns;
+    orthoConns.reserve(connRefs.size());
+    for (size_t ind = 0; ind < connRefs.size(); ++ind)
+    {
+        if (connRefs[ind]->routingType() == ConnType_Orthogonal)
+        {
+            orthoConns.push_back(ind);
+        }
+    }
+
+    double lowestX = 0.0;
+    double highestX = 0.0;
+    for (size_t i = 0; i < orthoConns.size(); ++i)
+    {
+        const Box &box = connBounds[orthoConns[i]];
+        if (i == 0)
+        {
+            lowestX = box.min.x;
+            highestX = box.max.x;
+        }
+        else
+        {
+            lowestX = std::min(lowestX, (double)box.min.x);
+            highestX = std::max(highestX, (double)box.max.x);
+        }
+    }
+
+    const size_t routeBucketCount = std::max<size_t>(1,
+            2 * (size_t)std::sqrt((double)std::max<size_t>(orthoConns.size(), 1)));
+    const double routeBucketWidth = (routeBucketCount > 1) ?
+            (highestX - lowestX) / (double)routeBucketCount : 0.0;
+
+    const auto routeBucketOf = [&](const double value) -> size_t
+    {
+        if (routeBucketWidth <= 0.0)
+        {
+            return 0;
+        }
+        const size_t bucket = (size_t)((value - lowestX) / routeBucketWidth);
+        return std::min(bucket, routeBucketCount - 1);
+    };
+
+    std::vector<std::vector<size_t> > routeBuckets(routeBucketCount);
+    for (size_t i = 0; i < orthoConns.size(); ++i)
+    {
+        const size_t ind = orthoConns[i];
+        const size_t first = routeBucketOf(connBounds[ind].min.x);
+        const size_t last = routeBucketOf(connBounds[ind].max.x);
+        for (size_t b = first; b <= last; ++b)
+        {
+            routeBuckets[b].push_back(ind);
+        }
+    }
+
+    std::vector<unsigned int> candidateStamp(connRefs.size(), 0);
+    unsigned int stamp = 0;
+    std::vector<size_t> candidates;
+    const auto gatherCandidates = [&](const size_t ind)
+    {
+        candidates.clear();
+        ++stamp;
+        const size_t first = routeBucketOf(connBounds[ind].min.x);
+        const size_t last = routeBucketOf(connBounds[ind].max.x);
+        for (size_t b = first; b <= last; ++b)
+        {
+            for (size_t c = 0; c < routeBuckets[b].size(); ++c)
+            {
+                const size_t candidate = routeBuckets[b][c];
+                if ((candidate == ind) || (candidateStamp[candidate] == stamp))
+                {
+                    continue;
+                }
+                candidateStamp[candidate] = stamp;
+                candidates.push_back(candidate);
+            }
+        }
+        std::sort(candidates.begin(), candidates.end());
+    };
+
     // Do segment splitting.
     for (size_t ind1 = 0; ind1 < connRefs.size(); ++ind1)
     {
@@ -3298,18 +3417,10 @@ void ImproveOrthogonalRoutes::buildOrthogonalNudgingOrderInfo(void)
             continue;
         }
 
-        for (size_t ind2 = 0; ind2 < connRefs.size(); ++ind2)
+        gatherCandidates(ind1);
+        for (size_t c = 0; c < candidates.size(); ++c)
         {
-            if (ind1 == ind2)
-            {
-                continue;
-            }
-
-            ConnRef *conn2 = connRefs[ind2];
-            if (conn2->routingType() != ConnType_Orthogonal)
-            {
-                continue;
-            }
+            const size_t ind2 = candidates[c];
 
             if (!boxesOverlap(connBounds[ind1], connBounds[ind2]))
             {
@@ -3332,14 +3443,16 @@ void ImproveOrthogonalRoutes::buildOrthogonalNudgingOrderInfo(void)
             continue;
         }
 
-        for (size_t ind2 = ind1 + 1; ind2 < connRefs.size(); ++ind2)
+        gatherCandidates(ind1);
+        for (size_t c = 0; c < candidates.size(); ++c)
         {
-            ConnRef *conn2 = connRefs[ind2];
-            if (conn2->routingType() != ConnType_Orthogonal)
+            const size_t ind2 = candidates[c];
+            if (ind2 <= ind1)
             {
                 continue;
             }
 
+            ConnRef *conn2 = connRefs[ind2];
             if (!boxesOverlap(connBounds[ind1], connBounds[ind2]))
             {
                 // No crossing and no shared path is possible between routes
