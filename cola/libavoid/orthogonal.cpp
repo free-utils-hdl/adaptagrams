@@ -2626,23 +2626,58 @@ void ImproveOrthogonalRoutes::nudgeOrthogonalRoutes(size_t dimension,
         currentRegion.clear();
         currentRegion.push_back(currentSegment);
         m_segment_list.erase(m_segment_list.begin());
+
+        // Extent of the region gathered so far.  A candidate that overlaps no
+        // member of the region cannot join it, and ShiftSegment::overlapsWith()
+        // requires both an overlap along the other dimension and an overlap of
+        // the space limits, so those two range tests reject most candidates
+        // with a few comparisons instead of a scan of the whole region.  This
+        // loop is otherwise quadratic in the number of segments and dominated
+        // the routing time in the scene of issue #39.
+        const size_t altDim = (dimension + 1) % 2;
+        double regionMinAlt = currentSegment->lowPoint()[altDim];
+        double regionMaxAlt = currentSegment->highPoint()[altDim];
+        double regionMinSpace = currentSegment->minSpaceLimit;
+        double regionMaxSpace = currentSegment->maxSpaceLimit;
+
         for (ShiftSegmentList::iterator curr = m_segment_list.begin();
                 curr != m_segment_list.end(); )
         {
+            ShiftSegment *candidate = *curr;
+            const Point &candLow = candidate->lowPoint();
+            const Point &candHigh = candidate->highPoint();
+
+            // Kept conservative: segments that merely touch must still be
+            // considered, so the comparisons are strict.
+            const bool couldOverlap = !((
+                    (candHigh[altDim] < regionMinAlt) ||
+                    (candLow[altDim] > regionMaxAlt) ||
+                    (candidate->minSpaceLimit > regionMaxSpace) ||
+                    (regionMinSpace > candidate->maxSpaceLimit)));
+
             bool overlaps = false;
-            for (ShiftSegmentList::iterator curr2 = currentRegion.begin();
-                    curr2 != currentRegion.end(); ++curr2)
+            if (couldOverlap)
             {
-                if ((*curr)->overlapsWith(*curr2, dimension))
+                for (ShiftSegmentList::iterator curr2 = currentRegion.begin();
+                        curr2 != currentRegion.end(); ++curr2)
                 {
-                    overlaps = true;
-                    break;
+                    if (candidate->overlapsWith(*curr2, dimension))
+                    {
+                        overlaps = true;
+                        break;
+                    }
                 }
             }
             if (overlaps)
             {
-                currentRegion.push_back(*curr);
+                currentRegion.push_back(candidate);
                 m_segment_list.erase(curr);
+                regionMinAlt = std::min(regionMinAlt, (double)candLow[altDim]);
+                regionMaxAlt = std::max(regionMaxAlt, (double)candHigh[altDim]);
+                regionMinSpace = std::min(regionMinSpace,
+                        (double)candidate->minSpaceLimit);
+                regionMaxSpace = std::max(regionMaxSpace,
+                        (double)candidate->maxSpaceLimit);
                 // Consider segments from the beginning, since we may have
                 // since passed segments that overlap with the new set.
                 curr = m_segment_list.begin();
@@ -3150,6 +3185,16 @@ void ImproveOrthogonalRoutes::simplifyOrthogonalRoutes(void)
 }
 
 
+// True when two route bounding boxes have at least a point in common.  Two
+// orthogonal routes can only cross or share a path where their boxes overlap,
+// so disjoint boxes mean the pair needs no geometric work at all.
+static bool boxesOverlap(const Box &a, const Box &b)
+{
+    return (a.min.x <= b.max.x) && (b.min.x <= a.max.x) &&
+           (a.min.y <= b.max.y) && (b.min.y <= a.max.y);
+}
+
+
 // Populates m_point_orders and m_shared_path_connectors_with_common_endpoints.
 void ImproveOrthogonalRoutes::buildOrthogonalNudgingOrderInfo(void)
 {
@@ -3179,6 +3224,19 @@ void ImproveOrthogonalRoutes::buildOrthogonalNudgingOrderInfo(void)
         connRoutes[ind] = connRefs[ind]->displayRoute();
     }
 
+    // Bounding box of each route, so that the two all-pairs loops below can
+    // skip connector pairs whose routes cannot possibly interact.  Splitting
+    // adds points that lie on existing segments, so the boxes stay valid for
+    // the crossing loop as well.  Without this the cost of building the
+    // nudging order info is quadratic in the number of connectors even when
+    // the routes are far apart (issue #39): in that issue's scene only about
+    // 8% of the pairs actually overlap.
+    std::vector<Box> connBounds(connRefs.size());
+    for (size_t ind = 0; ind < connRefs.size(); ++ind)
+    {
+        connBounds[ind] = connRoutes[ind].offsetBoundingBox(0.0);
+    }
+
     // Do segment splitting.
     for (size_t ind1 = 0; ind1 < connRefs.size(); ++ind1)
     {
@@ -3201,6 +3259,13 @@ void ImproveOrthogonalRoutes::buildOrthogonalNudgingOrderInfo(void)
                 continue;
             }
 
+            if (!boxesOverlap(connBounds[ind1], connBounds[ind2]))
+            {
+                // The routes cannot share a point, so route2 has nothing to
+                // split at.
+                continue;
+            }
+
             Avoid::Polygon& route = connRoutes[ind1];
             Avoid::Polygon& route2 = connRoutes[ind2];
             splitBranchingSegments(route2, true, route);
@@ -3220,6 +3285,13 @@ void ImproveOrthogonalRoutes::buildOrthogonalNudgingOrderInfo(void)
             ConnRef *conn2 = connRefs[ind2];
             if (conn2->routingType() != ConnType_Orthogonal)
             {
+                continue;
+            }
+
+            if (!boxesOverlap(connBounds[ind1], connBounds[ind2]))
+            {
+                // No crossing and no shared path is possible between routes
+                // whose bounding boxes do not even touch.
                 continue;
             }
 
