@@ -109,6 +109,17 @@ enum RoutingParameter
     //!         another connector path.  It takes shared paths into 
     //!         consideration and the penalty is only applied if there
     //!         is an actual crossing.
+    //! @note   The default is 0, i.e. crossings cost nothing, so this has to
+    //!         be set explicitly before it can change any route.
+    //! @note   The cost model is plain: a segment costs one per unit of
+    //!         length, a bend costs segmentPenalty, and a crossing costs this
+    //!         value.  A reroute is therefore only worthwhile when this
+    //!         penalty exceeds the length of the detour it would have to
+    //!         take, so values of a few units have no visible effect on
+    //!         ordinary diagrams.  The rerouting also decides which
+    //!         connection pin a route uses (the pins are freed and chosen
+    //!         again with this penalty in effect), and the test pinCrossing01
+    //!         measures that threshold for one small scene.
     //! @note   This penalty is still experimental!  It is not recommended
     //!         for normal use.
     crossingPenalty,

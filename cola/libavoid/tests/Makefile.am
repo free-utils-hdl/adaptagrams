@@ -91,6 +91,7 @@ check_PROGRAMS = \
 	deterministicRouting01 \
 	moveShapeToSameRect01 \
 	connectionPinCost01 \
+	pinCrossing01 \
 	corneroverlap01 \
 	reallyslowrouting
 
@@ -226,6 +227,8 @@ deterministicRouting01_SOURCES = deterministicRouting01.cpp
 moveShapeToSameRect01_SOURCES = moveShapeToSameRect01.cpp
 
 connectionPinCost01_SOURCES = connectionPinCost01.cpp
+
+pinCrossing01_SOURCES = pinCrossing01.cpp
 
 corneroverlap01_SOURCES = corneroverlap01.cpp
 
