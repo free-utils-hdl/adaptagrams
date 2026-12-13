@@ -199,6 +199,86 @@ How to check any of these:
   (`tests/routefingerprint.h`) for both scenes, and compare the diagram that
   `tests/performance01.cpp` writes (6516 lines at the time of writing).
 
+## Choosing pins by crossings (`choosePinsByCrossingCount`)
+
+A connector endpoint can be attached to a class of connection pins, and routing
+decides which pin of the class to use.  It has to decide that before the other
+routes exist, so it can only weigh the pins' connection costs
+(`ShapeConnectionPin::setConnectionCost`) and the length of the route from each
+pin.  Afterwards, `crossingPenalty` decides whether to move a route, and it
+weighs a crossing against the detour that would avoid it, so a modest penalty
+keeps the shorter route that crosses.
+
+The `choosePinsByCrossingCount` routing option (default off) adds the opposite
+trade-off.  It is an option rather than a change to the penalty because it
+deliberately ignores length: the pin with the fewest crossings is kept whatever
+route it needs.
+
+```cpp
+router.setRoutingOption(Avoid::choosePinsByCrossingCount, true);
+```
+
+What it does, once a transaction has routed and improved the crossings: for a
+few connectors whose endpoint has two or more pins of the same class, it routes
+the connector again with each of those pins and keeps the one with the fewest
+crossings.  Pins are only compared when they have the same connection cost, so a
+cost set with `setConnectionCost` still decides first, and only orthogonal
+connectors are considered.
+
+The work is bounded by the `pinChoiceConnectorLimit` routing parameter: at most
+that many connectors are examined, and at most that many trial reroutes are
+made, in one transaction.  The default is 16, and 0 switches the pass off.
+
+Measured on a small scene: a connector leaves a shape through one of two equal
+cost pins, and a fixed route crosses the way out of the cheaper one only.
+
+| setting | pin | length | crossings |
+|---|---|---|---|
+| option off, penalty 0 | upper | 250 | 1 |
+| option off, penalty 24 | upper | 250 | 1 |
+| option off, penalty 100 | lower | 300 | 0 |
+| option on, penalty 0 | lower | 300 | 0 |
+| option on, penalty 24 | lower | 300 | 0 |
+| option on, but the lower pin costs 10 | upper | 250 | 1 |
+
+So the option works with no crossing penalty set at all, and it does not
+override an explicit connection cost.  Note the price: 50 more units of route
+and one more bend, in exchange for the crossing.
+
+The limit is what decides how much of a diagram can be fixed.  With k
+independent copies of that scene:
+
+| clusters | default (16) | limit 64 |
+|---|---|---|
+| 8 | 8 switched, 0 crossings | 8 switched, 0 crossings |
+| 16 | 16 switched, 0 crossings | 16 switched, 0 crossings |
+| 32 | 16 switched, 16 crossings left | 32 switched, 0 crossings |
+
+Cost on diagrams where there is nothing to fix is now inside measurement noise,
+because the pass indexes the routes and skips any whose route overlaps nothing:
+on the 30x40 grid scene (5800 connectors, 1200 shapes, two candidate pins per
+connector) five paired runs gave 0.886/0.948, 1.169/1.479, 0.795/0.883,
+0.803/0.788 and 0.866/0.815 seconds with the option off and on, and the 1600
+connector strip scene showed no difference.  Running the grid scene with the
+limit set to 0, 1, 16 and 64 gave indistinguishable times, which is what bounded
+and indexed work should look like.
+
+Caveats, so this is not a substitute for a crossing-free layout:
+
+* routes get longer and can gain bends; the option is a visual trade-off, not an
+  optimisation of the overall cost;
+* it is greedy and per connector, in connector id order, and is not repeated
+  after the routing that follows it, so moving one connector's pin can in
+  principle shift a crossing onto another connector;
+* it only counts crossings between orthogonal connectors, using a direct segment
+  against segment test, so a crossing in the middle of a segment, or a crossing
+  with a fixed route, still counts (the crossing detection used by
+  `improveCrossings()` can miss those);
+* only the connectors examined before the limit is reached are improved.
+
+`tests/pinChoiceOption01.cpp` pins the table above down, including that a limit
+of 0 switches the pass off.
+
 ## Notes on measuring
 
 * Run-to-run variation on a busy machine is around 5%.  Compare builds on the
