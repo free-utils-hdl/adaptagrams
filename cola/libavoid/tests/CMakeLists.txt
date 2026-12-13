@@ -132,5 +132,6 @@ add_avoid_test(NAME pinCrossing01 SOURCES pinCrossing01.cpp )
 add_avoid_test(NAME fixedRoute01 SOURCES fixedRoute01.cpp )
 add_avoid_test(NAME corneroverlap01 SOURCES corneroverlap01.cpp )
 add_avoid_test(NAME reallyslowrouting SOURCES reallyslowrouting.cpp )
+add_avoid_test(NAME scaling01 SOURCES scaling01.cpp )
 
 

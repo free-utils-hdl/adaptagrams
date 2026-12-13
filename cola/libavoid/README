@@ -8,6 +8,9 @@ routing for use in interactive diagram editors.
 Documentation is available for libavoid through Doxygen.  Install Doxygen and
 run it in the libavoid directory to generate documentation for the interface.
 
+See PERFORMANCE.md for how to measure routing performance, where a transaction
+spends its time, and what was changed to remove the quadratic parts of it.
+
 libavoid is written and maintained by Michael Wybrow, a member of the 
 Adaptive Diagrams and Documents lab at Monash University, Australia.
 
