@@ -126,39 +126,42 @@ elsewhere in path assembly.
   that the penalty is set at all - it defaults to 0 - and that it is larger than
   the detour it is meant to beat (see `tests/pinCrossing01.cpp`).
 
-## TODO: index the segments when counting crossings
+## TODO: fewer route pairs, not fewer segment tests
 
-The next layer, not done yet.  Counting crossings between a pair of routes is
-still quadratic in the number of segments: for every segment of one route,
-`ConnectorCrossings::countForSegment()` walks every segment of the other route.
-Bounding boxes at the route level and at the segment level already remove the
-pairs that cannot interact, so what is left is called from
-`buildOrthogonalNudgingOrderInfo()` about once per segment pair that really does
-overlap.
+An earlier version of this section said the next step was to index the segments
+of a route pair, to avoid the `O(S1 x S2)` inner loop.  Measuring that turned it
+down: in these scenes there is almost no inner loop to remove.
 
-Where the time goes now, with the benchmark above: in the 6400 connector strip
-scene the transaction takes about 5.98 s, of which the crossing loop inside
-`buildOrthogonalNudgingOrderInfo()` is about 1.75 s.  Nearly all of it is spent
-on route pairs whose boxes do overlap - in that scene roughly 457 connectors
-share the same four pins between a pair of strips, so those pairs are genuinely
-dense rather than waste.
+What was measured at the time of writing, with `scaling01` built as a release
+build and the router's own timers:
 
-What to do:
+* 6400 connector strip scene: 5.6 s transaction, 5.2 s of it nudging, and 1.85 s
+  of that in `buildOrthogonalNudgingOrderInfo()` (0.16 s splitting segments,
+  1.69 s counting crossings).  The crossing loop made 1.57 million
+  `countForSegment()` calls and tested 1.57 million polygon segments, i.e. one
+  segment per call: the routes there are straight two point lines, so there is
+  no second segment to index away.
+* 30x40 grid scene: 297 ms of nudging, 30 ms of it building the order info, and
+  the crossing loop performed no crossing calls at all once the bounding box
+  filter had run.
 
-* index the segments of both routes instead of comparing them all: a uniform
-  grid (cell size around `idealNudgingDistance`) or an interval tree over the
-  segment positions, queried for the segments that overlap the one being
-  counted.  That turns the inner `O(S1 x S2)` into `O(S1 log S2 + overlaps)`;
-* alternatively give `ConnectorCrossings` an entry point that prepares its
-  state once and walks a whole route, instead of rebuilding it per segment (see
-  the API discussed but not adopted in this work - it measured as no gain while
-  the per-call setup was already cheap, so only do it together with the index);
-* keep the result order independent: crossing counts simply add up, but shared
-  path bookkeeping fills arrays per pair, so check that reordering segments
-  cannot change `CROSSING_SHARES_PATH*` flags or the point orders that nudging
-  uses.
+So what costs time in the strip scene is the number of *pairs*, not the number
+of segments per pair: between each pair of strips about 492 connectors attach to
+the same four pins, so roughly 120 thousand pairs per strip pair, times 13, are
+compared in full.  Options, none of them done yet:
 
-How to check it:
+* group connectors that share endpoints (same pin class, same shape pair) and
+  work out their relative order once instead of pairwise.  That changes what
+  nudging does with identical routes, so it needs a design and the same
+  byte-identical route checks;
+* leave it: only diagrams that pile hundreds of connectors onto the same pins
+  reach this, and they are pathological by construction;
+* revisit a segment index only if a future scene has long routes (many bends),
+  where `S1 x S2` actually matters - then the grid or interval tree sketched
+  earlier becomes worthwhile, and `ConnectorCrossings` should get the "prepare
+  once per route" entry point at the same time.
+
+How to check any of these:
 
 * `scaling01` numbers for both scenes before and after, since the two shapes of
   diagram react differently (the grid scene is mostly per-connector work, the
