@@ -52,7 +52,6 @@ target_include_directories(${LIB_NAME}
     ${CMAKE_BINARY_DIR}/cola
     ${CMAKE_SOURCE_DIR}/cola
     ${CMAKE_CURRENT_SOURCE_DIR}
-    $<${HAVE_CAIROMM}:${CAIROMM_INCLUDE_DIRS}>
 )
 
 set_target_properties(
@@ -73,19 +72,26 @@ target_link_options(${LIB_NAME}
     ${COMMON_LINK_OPTIONS}
 )
 
-target_link_directories(${LIB_NAME}
-    PUBLIC
-    $<${HAVE_CAIROMM}:${CAIROMM_LIBRARY_DIRS}>
-)
-
 # Mirrors libcola_la_LIBADD in Makefile.am.  This has to be a link dependency,
 # not just a build order dependency, so that installed libraries and any
 # target linking against cola also get vpsc.
 target_link_libraries(${LIB_NAME}
     PUBLIC
     vpsc
-    $<${HAVE_CAIROMM}:${CAIROMM_LIBRARIES}>
 )
+
+# The optional CairoMM dependency, needed by output_svg.cpp.  Use plain if()
+# blocks rather than $<${HAVE_CAIROMM}:...> generator expressions: the
+# pkg-config variables are lists, and a list inside a generator expression is
+# split into separate arguments before the expression is evaluated, so
+# $<1:a;b;c> becomes "$<1:a" "b" "c>" and the real directories never reach the
+# compile line.  That is why cairomm/context.h could not be found even though
+# configure had detected the library.
+if(HAVE_CAIROMM)
+    target_include_directories(${LIB_NAME} PUBLIC ${CAIROMM_INCLUDE_DIRS})
+    target_link_directories(${LIB_NAME} PUBLIC ${CAIROMM_LIBRARY_DIRS})
+    target_link_libraries(${LIB_NAME} PUBLIC ${CAIROMM_LIBRARIES})
+endif()
 
 if(BUILD_TESTS)
     add_subdirectory(tests)

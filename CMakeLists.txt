@@ -5,7 +5,12 @@ project(adaptagrams VERSION 0.1 LANGUAGES C CXX)
 
 include(GNUInstallDirs)
 
-set(CMAKE_CXX_STANDARD 11)
+# Default to C++11, but let the command line override it: cairomm 1.16 and
+# later need C++14/17, and -DCMAKE_CXX_STANDARD=17 is how the optional CairoMM
+# code is enabled (see the cairomm section below).
+if(NOT CMAKE_CXX_STANDARD)
+    set(CMAKE_CXX_STANDARD 11)
+endif()
 set(CMAKE_CXX_STANDARD_REQUIRED ON)
 set(CMAKE_CXX_EXTENSIONS OFF)
 
@@ -43,32 +48,63 @@ endif()
 
 message(STATUS "CMAKE_SYSTEM_NAME: ${CMAKE_SYSTEM_NAME}")
 
-# optional cairo package
-if(CMAKE_SYSTEM_NAME STREQUAL "Darwin")
-    set(package_name cairomm-1.16)
-elseif(CMAKE_SYSTEM_NAME STREQUAL "Linux")
-    set(package_name cairomm-svg-1.16)
+# Optional CairoMM, used by libcola's SVG output.  Distributions name the
+# pkg-config module differently (Debian/Ubuntu and MSYS2 provide
+# cairomm-svg-1.16, Homebrew on macOS only cairomm-1.16, older systems only
+# cairomm-1.0) and nothing about the search is platform specific, so try the
+# candidates in order and use the first one that is found.  The svg variant
+# comes first because it guarantees the SVG surface support that
+# libcola/output_svg.cpp needs.
+set(cairomm_modules
+    cairomm-svg-1.16
+    cairomm-1.16
+    cairomm-1.14
+    cairomm-1.0
+)
+
+find_package(PkgConfig QUIET)
+if(PkgConfig_FOUND)
+    foreach(module ${cairomm_modules})
+        if(NOT HAVE_CAIROMM)
+            pkg_check_modules(CAIROMM QUIET ${module})
+            if(CAIROMM_FOUND)
+                set(HAVE_CAIROMM 1 CACHE BOOL "have cairomm on system" FORCE)
+                set(CAIROMM_MODULE ${module}
+                    CACHE STRING "cairomm pkg-config module in use" FORCE)
+                message(STATUS "Found ${module} ${CAIROMM_VERSION}")
+                message(STATUS "CAIROMM_INCLUDE_DIRS: ${CAIROMM_INCLUDE_DIRS}")
+                message(STATUS "CAIROMM_LIBRARY_DIRS: ${CAIROMM_LIBRARY_DIRS}")
+                message(STATUS "CAIROMM_LIBRARIES: ${CAIROMM_LIBRARIES}")
+            endif()
+        endif()
+    endforeach()
 else()
+    message(STATUS "PkgConfig NOT FOUND, so cairomm will not be used")
+endif()
+
+if(NOT HAVE_CAIROMM)
     set(HAVE_CAIROMM 0 CACHE BOOL "" FORCE)
 endif()
 
-if(DEFINED package_name)
-    find_package(PkgConfig)
-    if(PkgConfig_FOUND)
-        pkg_check_modules(CAIROMM ${package_name})
-        if(CAIROMM_FOUND)
-            set(HAVE_CAIROMM 1 CACHE BOOL "have cairomm on system" FORCE)
-            message(STATUS "CAIROMM_INCLUDE_DIRS: ${CAIROMM_INCLUDE_DIRS}")
-            message(STATUS "CAIROMM_LIBRARY_DIRS: ${CAIROMM_LIBRARY_DIRS}")
-            message(STATUS "CAIROMM_LIBRARIES: ${CAIROMM_LIBRARIES}")
-            message(STATUS "CAIROMM_CFLAGS: ${CAIROMM_CFLAGS}")
-            message(STATUS "CAIROMM_LDFLAGS: ${CAIROMM_LDFLAGS}")
-        else()
-            message(STATUS "${package_name} NOT FOUND")
-            set(HAVE_CAIROMM 0 CACHE BOOL "" FORCE)
-        endif()
-    else()
-        message(STATUS "PkgConfig NOT FOUND")
+# Detecting cairomm is not enough: cairomm 1.16 and later are built on
+# sigc++-3.0, whose headers need C++14 or C++17, while this project compiles
+# with C++11.  Compile the header with the flags in use and keep the CairoMM
+# code off when that fails, so that a system with a modern cairomm still
+# builds; configure with -DCMAKE_CXX_STANDARD=17 to enable it.
+if(HAVE_CAIROMM)
+    include(CheckCXXSourceCompiles)
+    set(CMAKE_REQUIRED_INCLUDES ${CAIROMM_INCLUDE_DIRS})
+    check_cxx_source_compiles(
+        "#include <cairomm/context.h>\nint main() { return 0; }"
+        HAVE_CAIROMM_HEADERS_COMPILE
+    )
+    unset(CMAKE_REQUIRED_INCLUDES)
+    if(NOT HAVE_CAIROMM_HEADERS_COMPILE)
+        message(WARNING
+            "cairomm was found but its headers do not compile with "
+            "CMAKE_CXX_STANDARD=${CMAKE_CXX_STANDARD} (cairomm 1.16 and later "
+            "need C++14/17); CairoMM support disabled, configure with "
+            "-DCMAKE_CXX_STANDARD=17 to enable it")
         set(HAVE_CAIROMM 0 CACHE BOOL "" FORCE)
     endif()
 endif()

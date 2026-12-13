@@ -32,12 +32,6 @@ function(add_cola_test)
         PUBLIC
         ${CMAKE_SOURCE_DIR}/cola
         ${CMAKE_CURRENT_SOURCE_DIR}
-        $<${HAVE_CAIROMM}:${CAIROMM_INCLUDE_DIRS}>
-    )
-
-    target_link_directories(${COLA_TEST_NAME}
-        PUBLIC
-        $<${HAVE_CAIROMM}:${CAIROMM_LIBRARY_DIRS}>
     )
 
     target_link_libraries(${COLA_TEST_NAME}
@@ -46,8 +40,16 @@ function(add_cola_test)
         topology
         cola
         avoid
-        $<${HAVE_CAIROMM}:${CAIROMM_LIBRARIES}>
     )
+
+    # CairoMM, when present, is a public dependency of cola; add it with
+    # plain if() calls because the pkg-config variables are lists and cannot
+    # be embedded in a generator expression.
+    if(HAVE_CAIROMM)
+        target_include_directories(${COLA_TEST_NAME} PUBLIC ${CAIROMM_INCLUDE_DIRS})
+        target_link_directories(${COLA_TEST_NAME} PUBLIC ${CAIROMM_LIBRARY_DIRS})
+        target_link_libraries(${COLA_TEST_NAME} PUBLIC ${CAIROMM_LIBRARIES})
+    endif()
 
     add_test(NAME ${COLA_TEST_NAME}
          COMMAND ${COLA_TEST_NAME}
