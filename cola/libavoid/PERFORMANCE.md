@@ -120,8 +120,24 @@ changes did not affect this scene.
 
 For the 30x40 grid the remaining time is roughly 290 ms in nudging, 73 ms
 building the visibility graph and the rest elsewhere in path assembly.  In the
-6400 connector strip scene nudging is 3.5 s of the 3.8 s transaction, now mostly
-the solver work and the crossing geometry rather than the bookkeeping.
+6400 connector strip scene nudging is 3.5 s of the 3.8 s transaction.
+
+Inside nudging, measured by timing each stage of `execute()` and of the region
+loop (release build with the router's timers):
+
+| stage | strip 6400 | 30x40 grid |
+|---|---|---|
+| `buildOrthogonalNudgingOrderInfo` (the crossing/pair work) | **2.33 s** | 67 ms |
+| region collection in the nudging loop | 0.57 s | 102 ms |
+| sorting a region (`linesort`) | 0.12 s | ~0 |
+| building the segment list and channel info | 0.04 s | 16 ms |
+| building and solving the `IncSolver` problem | **0.001 s** | 0.001 s |
+| writing positions back | <0.001 s | <0.001 s |
+
+The solver is not the cost: it takes about a millisecond in both scenes.  The
+cost is the pairwise crossing work in the order info, called once per route pair
+that overlaps after the bounding box filters (1.57 million calls at 6400
+connectors, ~1.5 us each), followed by region collection in the nudging loop.
 
 ## What is left
 
