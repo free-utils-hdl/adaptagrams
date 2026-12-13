@@ -91,6 +91,18 @@ which was checked by comparing every route of these scenes byte for byte.
    Building the graph for 1200 shapes went from 546 ms to 69 ms, and the 30x40
    grid transaction from 1.45 s to 0.77 s.
 
+6. **Point order bookkeeping** (`PtOrder`).  For each point where connectors
+   meet, nudging records which connector comes before which; `insertPoint()`
+   looked a connector up by scanning the vector of connectors at that point, and
+   `positionFor()` scanned the sorted vector on every comparison.  The crossing
+   loop of the order info makes millions of these calls, so the scans were
+   quadratic in the number of connectors meeting at a point: at 6400 connectors
+   the profile showed 12.6 million insertions doing 3.1 billion pointer
+   comparisons, plus 1.6 million lookups doing 263 million more.  Both now use a
+   connector to index map, which leaves the vectors, and therefore the sort
+   order, exactly as they were: the 6400 connector strip scene went from 4.74 s
+   to 3.41 s with every route unchanged.
+
 ## Where it stands
 
 Release build, `scaling01`, one transaction each:
@@ -99,24 +111,24 @@ Release build, `scaling01`, one transaction each:
 |---|---|---|---|---|
 | grid 20x20 | 1900 | 400 | 0.79 s | 0.12 s |
 | grid 20x40 | 3800 | 800 | 4.54 s | 0.47 s |
-| grid 30x40 | 5800 | 1200 | 14.52 s | 0.74 s |
-| strip 14 | 1600 | 14 | 3.91 s | 0.45 s |
-| strip 14 | 6400 | 14 | about 6.9 s* | 4.82 s |
+| grid 30x40 | 5800 | 1200 | 14.52 s | 0.71 s |
+| strip 14 | 1600 | 14 | 3.91 s | 0.35 s |
+| strip 14 | 6400 | 14 | about 6.9 s* | 3.41 s |
 
-\* measured part-way through the work, after the first two changes; the later
+\* measured part-way through the work, after the first two changes; the earlier
 changes did not affect this scene.
 
-For the 30x40 grid the remaining time is roughly 340 ms in nudging (mostly the
-per-pair crossing geometry), 69 ms building the visibility graph and the rest
-elsewhere in path assembly.
+For the 30x40 grid the remaining time is roughly 290 ms in nudging, 73 ms
+building the visibility graph and the rest elsewhere in path assembly.  In the
+6400 connector strip scene nudging is 3.5 s of the 3.8 s transaction, now mostly
+the solver work and the crossing geometry rather than the bookkeeping.
 
 ## What is left
 
-* **Dense diagrams are dominated by genuine pairwise geometry.**  In the strip
-  scene almost every pair of routes really does interact, so filtering pairs
-  cannot help; the remaining cost is the segment intersection work itself.
-  Going further there needs a segment-level spatial index inside
-  `ConnectorCrossings`, which is a larger change.
+* **Dense diagrams are dominated by genuine pairwise work.**  In the strip scene
+  almost every pair of routes really does interact, so filtering pairs cannot
+  help; the remaining cost is the work done per pair.  See the TODO below for
+  what was measured about it, and why a segment index was not the answer.
 * **A\* is no longer significant** once the per-search cleanup is bounded: the
   searches in these scenes are small because routes are short.
 * **Crossing penalties are opt-in and expensive.**  Setting `crossingPenalty`
@@ -137,10 +149,11 @@ build and the router's own timers:
 
 * 6400 connector strip scene: 5.6 s transaction, 5.2 s of it nudging, and 1.85 s
   of that in `buildOrthogonalNudgingOrderInfo()` (0.16 s splitting segments,
-  1.69 s counting crossings).  The crossing loop made 1.57 million
-  `countForSegment()` calls and tested 1.57 million polygon segments, i.e. one
-  segment per call: the routes there are straight two point lines, so there is
-  no second segment to index away.
+  1.69 s counting crossings; most of that 1.69 s turned out to be the point
+  order bookkeeping that item 6 above has since removed).  The crossing loop
+  made 1.57 million `countForSegment()` calls and tested 1.57 million polygon
+  segments, i.e. one segment per call: the routes there are straight two point
+  lines, so there is no second segment to index away.
 * 30x40 grid scene: 297 ms of nudging, 30 ms of it building the order info, and
   the crossing loop performed no crossing calls at all once the bounding box
   filter had run.

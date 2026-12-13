@@ -1390,14 +1390,14 @@ int PtOrder::positionFor(const size_t dim, const ConnRef *conn)
         sort(dim);
     }
 
-    // Just return position from the sorted list.
-    size_t i = 0;
-    for ( ; i < sortedConnVector[dim].size(); ++i)
+    // Just return position from the sorted list, through the index built by
+    // sort(): scanning the list for every comparison made the sorts during
+    // nudging quadratic in the number of connectors meeting at a point.
+    std::unordered_map<const ConnRef *, int>::const_iterator found =
+            sortedIndex[dim].find(conn);
+    if (found != sortedIndex[dim].end())
     {
-        if (sortedConnVector[dim][i].second == conn)
-        {
-            return (int) i;
-        }
+        return found->second;
     }
     return -1;
 }
@@ -1405,18 +1405,21 @@ int PtOrder::positionFor(const size_t dim, const ConnRef *conn)
 
 size_t PtOrder::insertPoint(const size_t dim, const PtConnPtrPair& pointPair)
 {
-    // Is this connector bendpoint already inserted?
-    size_t i = 0;
-    for ( ; i < nodes[dim].size(); ++i)
+    // Is this connector bendpoint already inserted?  The lookup is by
+    // connector, and points can hold hundreds of connectors, so keep an index
+    // rather than scanning: the scans made this quadratic in the group size.
+    std::unordered_map<const ConnRef *, size_t>::const_iterator found =
+            nodeIndex[dim].find(pointPair.second);
+    if (found != nodeIndex[dim].end())
     {
-        if (nodes[dim][i].second == pointPair.second)
-        {
-            return i;
-        }
+        return found->second;
     }
     // Not found, insert.
     nodes[dim].push_back(pointPair);
-    return nodes[dim].size() - 1;
+    const size_t index = nodes[dim].size() - 1;
+    nodeIndex[dim].insert(std::make_pair(
+            (const ConnRef *)pointPair.second, index));
+    return index;
 }
 
 void PtOrder::addPoints(const size_t dim, const PtConnPtrPair& arg1, 
@@ -1496,6 +1499,7 @@ void PtOrder::sort(const size_t dim)
         queue.pop();
 
         // Insert node k into the sorted list
+        sortedIndex[dim][nodes[dim][k].second] = (int)sortedConnVector[dim].size();
         sortedConnVector[dim].push_back(nodes[dim][k]);
 
         // Remove all edges leaving node k:
