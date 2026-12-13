@@ -126,6 +126,47 @@ elsewhere in path assembly.
   that the penalty is set at all - it defaults to 0 - and that it is larger than
   the detour it is meant to beat (see `tests/pinCrossing01.cpp`).
 
+## TODO: index the segments when counting crossings
+
+The next layer, not done yet.  Counting crossings between a pair of routes is
+still quadratic in the number of segments: for every segment of one route,
+`ConnectorCrossings::countForSegment()` walks every segment of the other route.
+Bounding boxes at the route level and at the segment level already remove the
+pairs that cannot interact, so what is left is called from
+`buildOrthogonalNudgingOrderInfo()` about once per segment pair that really does
+overlap.
+
+Where the time goes now, with the benchmark above: in the 6400 connector strip
+scene the transaction takes about 5.98 s, of which the crossing loop inside
+`buildOrthogonalNudgingOrderInfo()` is about 1.75 s.  Nearly all of it is spent
+on route pairs whose boxes do overlap - in that scene roughly 457 connectors
+share the same four pins between a pair of strips, so those pairs are genuinely
+dense rather than waste.
+
+What to do:
+
+* index the segments of both routes instead of comparing them all: a uniform
+  grid (cell size around `idealNudgingDistance`) or an interval tree over the
+  segment positions, queried for the segments that overlap the one being
+  counted.  That turns the inner `O(S1 x S2)` into `O(S1 log S2 + overlaps)`;
+* alternatively give `ConnectorCrossings` an entry point that prepares its
+  state once and walks a whole route, instead of rebuilding it per segment (see
+  the API discussed but not adopted in this work - it measured as no gain while
+  the per-call setup was already cheap, so only do it together with the index);
+* keep the result order independent: crossing counts simply add up, but shared
+  path bookkeeping fills arrays per pair, so check that reordering segments
+  cannot change `CROSSING_SHARES_PATH*` flags or the point orders that nudging
+  uses.
+
+How to check it:
+
+* `scaling01` numbers for both scenes before and after, since the two shapes of
+  diagram react differently (the grid scene is mostly per-connector work, the
+  strip scene is mostly pairwise geometry);
+* every route must stay byte-identical: dump them as the tests do
+  (`tests/routefingerprint.h`) for both scenes, and compare the diagram that
+  `tests/performance01.cpp` writes (6516 lines at the time of writing).
+
 ## Notes on measuring
 
 * Run-to-run variation on a busy machine is around 5%.  Compare builds on the
