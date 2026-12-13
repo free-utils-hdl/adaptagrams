@@ -295,6 +295,29 @@ enum RoutingOption
     //!
     nudgeSharedPathsWithCommonEndPoint,
 
+    //! This option causes a connector endpoint that is attached to one of
+    //! several connection pins of the same class to use the pin that gives the
+    //! fewest crossings, rather than the pin that gives the shortest route.
+    //!
+    //! Routing picks a pin before the other routes exist, so it can only weigh
+    //! the connection cost of the pins; afterwards, crossing penalties decide
+    //! whether to move a route, weighing crossings against length.  With this
+    //! option on, the pin is chosen again for a few connectors after routing,
+    //! and the pin with the fewest crossings is kept even when another pin
+    //! would be shorter.  Pins are only compared when they have the same
+    //! connection cost, so a cost set with ShapeConnectionPin::setConnectionCost
+    //! still decides first.
+    //!
+    //! Defaults to false.
+    //!
+    //! @note   The work is bounded: a few connectors per transaction are tried
+    //!         with a few pins each, and each trial is one reroute of that
+    //!         connector.  Only orthogonal connectors are considered.
+    //!
+    //! @sa    crossingPenalty, ShapeConnectionPin::setConnectionCost
+    //!
+    choosePinsByCrossingCount,
+
 
     // Used for determining the size of the routing options array.
     // This should always we the last value in the enum.
@@ -860,6 +883,8 @@ class AVOID_EXPORT Router {
         void adjustClustersWithDel(const int p_cluster);
         void rerouteAndCallbackConnectors(void);
         void improveCrossings(void);
+        void improvePinChoice(void);
+        unsigned int crossingsForConnector(ConnRef *conn);
 
         ActionInfoList actionList;
         unsigned int m_largest_assigned_id;

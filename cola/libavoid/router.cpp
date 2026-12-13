@@ -99,6 +99,7 @@ Router::Router(const unsigned int flags)
     m_routing_options[improveHyperedgeRoutesMovingAddingAndDeletingJunctions] =
             false;
     m_routing_options[nudgeSharedPathsWithCommonEndPoint] = true;
+    m_routing_options[choosePinsByCrossingCount] = false;
 
     m_hyperedge_improver.setRouter(this);
     m_hyperedge_rerouter.setRouter(this);
@@ -986,6 +987,10 @@ void Router::rerouteAndCallbackConnectors(void)
     // Find and reroute crossing connectors if crossing penalties are set.
     improveCrossings();
 
+    // Reconsider the pins of connectors with several equal cost pins, when the
+    // choosePinsByCrossingCount option asks for crossings to win over length.
+    improvePinChoice();
+
     bool withMinorImprovements = routingOption(
             improveHyperedgeRoutesMovingJunctions);
     bool withMajorImprovements = routingOption(
@@ -1578,6 +1583,269 @@ void Router::improveCrossings(void)
             }
         }
     }
+    m_in_crossing_rerouting_stage = false;
+}
+
+
+// True when the axis aligned segment (a1, a2) crosses (b1, b2) at a point
+// interior to both.  Segments that are parallel, or that merely touch at an
+// end point, are not crossings: they are shared paths or contacts, which the
+// rest of the router handles separately.
+static bool orthogonalSegmentsCross(const Point &a1, const Point &a2,
+        const Point &b1, const Point &b2)
+{
+    const bool aHorizontal = (a1.y == a2.y);
+    const bool bHorizontal = (b1.y == b2.y);
+    if (aHorizontal == bHorizontal)
+    {
+        return false;
+    }
+    const Point &h1 = aHorizontal ? a1 : b1;
+    const Point &h2 = aHorizontal ? a2 : b2;
+    const Point &v1 = aHorizontal ? b1 : a1;
+    const Point &v2 = aHorizontal ? b2 : a2;
+
+    const double minHx = std::min(h1.x, h2.x);
+    const double maxHx = std::max(h1.x, h2.x);
+    const double minVy = std::min(v1.y, v2.y);
+    const double maxVy = std::max(v1.y, v2.y);
+    return (v1.x > minHx) && (v1.x < maxHx) &&
+            (h1.y > minVy) && (h1.y < maxVy);
+}
+
+
+// Number of times the current route of conn crosses other connectors.  Only
+// used to compare pin choices.  This counts geometric crossings directly rather
+// than going through ConnectorCrossings, because that counts a crossing only
+// where it falls on a vertex shared by both routes, and a crossing with a fixed
+// route, or a crossing in the middle of a segment, would be missed.
+unsigned int Router::crossingsForConnector(ConnRef *conn)
+{
+    unsigned int total = 0;
+
+    if (conn->routingType() != ConnType_Orthogonal)
+    {
+        return 0;
+    }
+    Avoid::Polygon &route = conn->displayRoute();
+    if (route.size() < 2)
+    {
+        return 0;
+    }
+    const Box routeBounds = route.offsetBoundingBox(0.0);
+
+    for (ConnRefList::const_iterator it = connRefs.begin();
+            it != connRefs.end(); ++it)
+    {
+        ConnRef *other = *it;
+        if ((other == conn) || (other->routingType() != ConnType_Orthogonal))
+        {
+            continue;
+        }
+        Avoid::Polygon &otherRoute = other->displayRoute();
+        if (otherRoute.size() < 2)
+        {
+            continue;
+        }
+        const Box otherBounds = otherRoute.offsetBoundingBox(0.0);
+        if ((routeBounds.min.x > otherBounds.max.x) ||
+                (otherBounds.min.x > routeBounds.max.x) ||
+                (routeBounds.min.y > otherBounds.max.y) ||
+                (otherBounds.min.y > routeBounds.max.y))
+        {
+            continue;
+        }
+
+        for (size_t i = 1; i < route.size(); ++i)
+        {
+            for (size_t j = 1; j < otherRoute.size(); ++j)
+            {
+                if (orthogonalSegmentsCross(route.ps[i - 1], route.ps[i],
+                            otherRoute.ps[j - 1], otherRoute.ps[j]))
+                {
+                    ++total;
+                }
+            }
+        }
+    }
+
+    return total;
+}
+
+
+// Chooses between the pins of one connection pin class by counting crossings,
+// for the choosePinsByCrossingCount routing option.
+//
+// Routing picks a pin before the other routes exist, so it can only weigh the
+// connection cost of the pins.  improveCrossings() does re-pick pins, but it
+// weighs crossings against length, so with a modest crossingPenalty a shorter
+// route that crosses wins over a longer route that does not.  This pass is the
+// opposite trade-off, and only runs when the option asks for it: route a few
+// connectors with each of their equal cost pins and keep the pin with the
+// fewest crossings, whatever the length.
+void Router::improvePinChoice(void)
+{
+    if (!routingOption(choosePinsByCrossingCount))
+    {
+        return;
+    }
+
+    // Deliberately small: counting the crossings of one connector costs a pass
+    // over the other connectors, and one trial costs a reroute of one
+    // connector, so bound both.
+    const size_t MAX_CONNECTORS = 16;
+
+    size_t connectorsCounted = 0;
+    size_t connectorsTried = 0;
+    m_in_crossing_rerouting_stage = true;
+
+    for (ConnRefList::const_iterator it = connRefs.begin();
+            it != connRefs.end(); ++it)
+    {
+        if ((connectorsCounted >= MAX_CONNECTORS) ||
+                (connectorsTried >= MAX_CONNECTORS))
+        {
+            break;
+        }
+
+        ConnRef *conn = *it;
+        if (conn->routingType() != ConnType_Orthogonal)
+        {
+            continue;
+        }
+
+        performContinuationCheck(TransactionPhaseCrossingDetection,
+                connectorsCounted, MAX_CONNECTORS);
+        if (m_abort_transaction)
+        {
+            m_in_crossing_rerouting_stage = false;
+            return;
+        }
+
+        ConnEnd *ends[2] = { conn->m_src_connend, conn->m_dst_connend };
+        for (size_t end = 0; end < 2; ++end)
+        {
+            ConnEnd *connend = ends[end];
+            if ((connend == nullptr) || !connend->isPinConnection() ||
+                    (connend->m_anchor_obj == nullptr))
+            {
+                continue;
+            }
+
+            // Candidate pins: this class, and only the ones with the same
+            // connection cost as the pin in use - a different cost is the
+            // user's explicit preference and has to win.  The pin in use is
+            // included even when it is exclusive and already holds us.
+            const unsigned int classId = connend->m_connection_pin_class_id;
+            double baseCost = 0.0;
+            if (connend->m_active_pin)
+            {
+                baseCost = connend->m_active_pin->m_connection_cost;
+            }
+            std::vector<ShapeConnectionPin *> candidates;
+            ShapeConnectionPinSet &pins = connend->m_anchor_obj->m_connection_pins;
+            for (ShapeConnectionPinSet::iterator pinIt = pins.begin();
+                    pinIt != pins.end(); ++pinIt)
+            {
+                ShapeConnectionPin *pin = *pinIt;
+                if (pin->m_class_id != classId)
+                {
+                    continue;
+                }
+                if ((pin != connend->m_active_pin) && pin->m_exclusive &&
+                        !pin->m_connend_users.empty())
+                {
+                    continue;
+                }
+                if (pin->m_connection_cost != baseCost)
+                {
+                    continue;
+                }
+                candidates.push_back(pin);
+            }
+            if (candidates.size() < 2)
+            {
+                continue;
+            }
+            // Deterministic order: by position, then by id.
+            std::sort(candidates.begin(), candidates.end(),
+                    [](ShapeConnectionPin *a, ShapeConnectionPin *b)
+                    {
+                        if (a->m_vertex->point.x != b->m_vertex->point.x)
+                        {
+                            return a->m_vertex->point.x < b->m_vertex->point.x;
+                        }
+                        if (a->m_vertex->point.y != b->m_vertex->point.y)
+                        {
+                            return a->m_vertex->point.y < b->m_vertex->point.y;
+                        }
+                        return a->ids() < b->ids();
+                    });
+
+            ++connectorsCounted;
+            const unsigned int baseCrossings = crossingsForConnector(conn);
+            if (baseCrossings == 0)
+            {
+                // Nothing to gain for this connector.
+                break;
+            }
+
+            ShapeConnectionPin *basePin = connend->m_active_pin;
+            if (!basePin)
+            {
+                continue;
+            }
+
+            unsigned int bestCrossings = baseCrossings;
+            ShapeConnectionPin *bestPin = basePin;
+
+            for (size_t i = 0; i < candidates.size(); ++i)
+            {
+                ShapeConnectionPin *pin = candidates[i];
+                if (pin == basePin)
+                {
+                    continue;
+                }
+                if (++connectorsTried > MAX_CONNECTORS)
+                {
+                    break;
+                }
+
+                connend->m_forced_pin = pin;
+                conn->freeActivePins();
+                conn->makePathInvalid();
+                conn->freeRoutes();
+                conn->generatePath();
+                connend->m_forced_pin = nullptr;
+
+                if (connend->m_active_pin != pin)
+                {
+                    // The router could not reach that pin, so this trial says
+                    // nothing about it.
+                    continue;
+                }
+                const unsigned int crossings = crossingsForConnector(conn);
+                if (crossings < bestCrossings)
+                {
+                    bestCrossings = crossings;
+                    bestPin = pin;
+                }
+            }
+
+            if (connend->m_active_pin != bestPin)
+            {
+                // Route with the better pin (the trials left the connector on
+                // whichever pin they last used).
+                connend->m_forced_pin = bestPin;
+                conn->freeActivePins();
+                conn->makePathInvalid();
+                conn->freeRoutes();
+                conn->generatePath();
+                connend->m_forced_pin = nullptr;
+            }
+        }
+    }
+
     m_in_crossing_rerouting_stage = false;
 }
 
