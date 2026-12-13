@@ -172,6 +172,22 @@ enum RoutingParameter
     //!         to loop around obstacles.
     reverseDirectionPenalty,
 
+    //! @brief  This parameter limits the work done by the
+    //!         ::choosePinsByCrossingCount routing option.
+    //!
+    //! At most this many connectors are examined for alternative pins, and at
+    //! most this many trial reroutes are made, in one transaction.  Examining a
+    //! connector costs a crossing count against the other connectors, and a
+    //! trial costs one reroute of that connector, so the default of 16 keeps
+    //! both small.  Raise it if you have many connectors with several equal
+    //! cost pins and want more of them reconsidered; set it to 0 to switch the
+    //! whole pass off.
+    //!
+    //! The default is 16.
+    //!
+    //! @sa     choosePinsByCrossingCount
+    pinChoiceConnectorLimit,
+
     // Used for determining the size of the routing parameter array.
     // This should always we the last value in the enum.
     lastRoutingParameterMarker
@@ -884,7 +900,6 @@ class AVOID_EXPORT Router {
         void rerouteAndCallbackConnectors(void);
         void improveCrossings(void);
         void improvePinChoice(void);
-        unsigned int crossingsForConnector(ConnRef *conn);
 
         ActionInfoList actionList;
         unsigned int m_largest_assigned_id;

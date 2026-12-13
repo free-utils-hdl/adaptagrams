@@ -90,6 +90,7 @@ Router::Router(const unsigned int flags)
     m_routing_parameters[segmentPenalty] = 10;
     m_routing_parameters[clusterCrossingPenalty] = 4000;
     m_routing_parameters[idealNudgingDistance] = 4.0;
+    m_routing_parameters[pinChoiceConnectorLimit] = 16.0;
 
     m_routing_options[nudgeOrthogonalSegmentsConnectedToShapes] = false;
     m_routing_options[improveHyperedgeRoutesMovingJunctions] = true;
@@ -1614,54 +1615,159 @@ static bool orthogonalSegmentsCross(const Point &a1, const Point &a2,
 }
 
 
-// Number of times the current route of conn crosses other connectors.  Only
-// used to compare pin choices.  This counts geometric crossings directly rather
-// than going through ConnectorCrossings, because that counts a crossing only
-// where it falls on a vertex shared by both routes, and a crossing with a fixed
-// route, or a crossing in the middle of a segment, would be missed.
-unsigned int Router::crossingsForConnector(ConnRef *conn)
+// Index of the orthogonal routes by their x extent, so that counting crossings
+// for one connector only visits the routes that can overlap it.  Walking every
+// other connector for every connector examined made the pin choice pass
+// quadratic in the number of connectors.
+struct RouteIndex
 {
-    unsigned int total = 0;
+    std::vector<ConnRef *> conns;
+    std::vector<Box> bounds;
+    std::vector<std::vector<size_t> > buckets;
+    double lowestX;
+    double bucketWidth;
+    size_t bucketCount;
 
-    if (conn->routingType() != ConnType_Orthogonal)
+    RouteIndex(void) : lowestX(0.0), bucketWidth(0.0), bucketCount(1) {}
+
+    size_t bucketOf(const double x) const
     {
-        return 0;
+        if (bucketWidth <= 0.0)
+        {
+            return 0;
+        }
+        const size_t bucket = (size_t)((x - lowestX) / bucketWidth);
+        return std::min(bucket, bucketCount - 1);
     }
-    Avoid::Polygon &route = conn->displayRoute();
+
+    void build(void)
+    {
+        double highestX = 0.0;
+        for (size_t i = 0; i < bounds.size(); ++i)
+        {
+            if (i == 0)
+            {
+                lowestX = bounds[i].min.x;
+                highestX = bounds[i].max.x;
+            }
+            else
+            {
+                lowestX = std::min(lowestX, (double)bounds[i].min.x);
+                highestX = std::max(highestX, (double)bounds[i].max.x);
+            }
+        }
+        bucketCount = std::max<size_t>(1,
+                2 * (size_t)std::sqrt(
+                    (double)std::max<size_t>(conns.size(), 1)));
+        bucketWidth = (bucketCount > 1) ?
+                (highestX - lowestX) / (double)bucketCount : 0.0;
+
+        buckets.assign(bucketCount, std::vector<size_t>());
+        for (size_t i = 0; i < conns.size(); ++i)
+        {
+            const size_t first = bucketOf(bounds[i].min.x);
+            const size_t last = bucketOf(bounds[i].max.x);
+            for (size_t b = first; b <= last; ++b)
+            {
+                buckets[b].push_back(i);
+            }
+        }
+    }
+
+    // Candidate indices whose x extent can overlap box, in index order.
+    void gather(const Box &box, std::vector<size_t> &out,
+            std::vector<unsigned int> &stamps, unsigned int &stamp) const
+    {
+        out.clear();
+        ++stamp;
+        const size_t first = bucketOf(box.min.x);
+        const size_t last = bucketOf(box.max.x);
+        for (size_t b = first; b <= last; ++b)
+        {
+            for (size_t c = 0; c < buckets[b].size(); ++c)
+            {
+                const size_t candidate = buckets[b][c];
+                if (stamps[candidate] == stamp)
+                {
+                    continue;
+                }
+                stamps[candidate] = stamp;
+                out.push_back(candidate);
+            }
+        }
+        std::sort(out.begin(), out.end());
+    }
+
+    // True when the box can overlap another indexed route, in both dimensions.
+    // A connector for which this is false cannot have a crossing, and can be
+    // skipped without counting anything.
+    bool overlapsAnother(const Box &box, const size_t self,
+            std::vector<size_t> &scratch, std::vector<unsigned int> &stamps,
+            unsigned int &stamp) const
+    {
+        gather(box, scratch, stamps, stamp);
+        for (size_t c = 0; c < scratch.size(); ++c)
+        {
+            const size_t other = scratch[c];
+            if (other == self)
+            {
+                continue;
+            }
+            const Box &otherBox = bounds[other];
+            if ((box.min.y <= otherBox.max.y) &&
+                    (otherBox.min.y <= box.max.y))
+            {
+                return true;
+            }
+        }
+        return false;
+    }
+};
+
+
+// Crossings of the current route of index.conns[i] against the other indexed
+// routes.  This counts geometric crossings directly rather than going through
+// ConnectorCrossings, because that counts a crossing only where it falls on a
+// vertex shared by both routes, and a crossing with a fixed route, or in the
+// middle of a segment, would be missed.
+static unsigned int countRouteCrossings(const RouteIndex &index, const size_t i,
+        std::vector<size_t> &candidates, std::vector<unsigned int> &stamps,
+        unsigned int &stamp)
+{
+    Avoid::Polygon &route = index.conns[i]->displayRoute();
     if (route.size() < 2)
     {
         return 0;
     }
-    const Box routeBounds = route.offsetBoundingBox(0.0);
+    // Recomputed rather than taken from the index: the pass reroutes this
+    // connector, so its recorded box can be out of date.
+    const Box box = route.offsetBoundingBox(0.0);
+    index.gather(box, candidates, stamps, stamp);
 
-    for (ConnRefList::const_iterator it = connRefs.begin();
-            it != connRefs.end(); ++it)
+    unsigned int total = 0;
+    for (size_t c = 0; c < candidates.size(); ++c)
     {
-        ConnRef *other = *it;
-        if ((other == conn) || (other->routingType() != ConnType_Orthogonal))
+        const size_t j = candidates[c];
+        if (j == i)
         {
             continue;
         }
-        Avoid::Polygon &otherRoute = other->displayRoute();
+        const Box &otherBox = index.bounds[j];
+        if ((box.min.y > otherBox.max.y) || (otherBox.min.y > box.max.y))
+        {
+            continue;
+        }
+        Avoid::Polygon &otherRoute = index.conns[j]->displayRoute();
         if (otherRoute.size() < 2)
         {
             continue;
         }
-        const Box otherBounds = otherRoute.offsetBoundingBox(0.0);
-        if ((routeBounds.min.x > otherBounds.max.x) ||
-                (otherBounds.min.x > routeBounds.max.x) ||
-                (routeBounds.min.y > otherBounds.max.y) ||
-                (otherBounds.min.y > routeBounds.max.y))
+        for (size_t p = 1; p < route.size(); ++p)
         {
-            continue;
-        }
-
-        for (size_t i = 1; i < route.size(); ++i)
-        {
-            for (size_t j = 1; j < otherRoute.size(); ++j)
+            for (size_t q = 1; q < otherRoute.size(); ++q)
             {
-                if (orthogonalSegmentsCross(route.ps[i - 1], route.ps[i],
-                            otherRoute.ps[j - 1], otherRoute.ps[j]))
+                if (orthogonalSegmentsCross(route.ps[p - 1], route.ps[p],
+                            otherRoute.ps[q - 1], otherRoute.ps[q]))
                 {
                     ++total;
                 }
@@ -1690,36 +1796,66 @@ void Router::improvePinChoice(void)
         return;
     }
 
-    // Deliberately small: counting the crossings of one connector costs a pass
-    // over the other connectors, and one trial costs a reroute of one
-    // connector, so bound both.
-    const size_t MAX_CONNECTORS = 16;
+    // Counting the crossings of one connector costs a query against the routes
+    // that can overlap it, and a trial costs one reroute of that connector, so
+    // bound both with pinChoiceConnectorLimit.
+    const size_t limit = (size_t)routingParameter(pinChoiceConnectorLimit);
+    if (limit == 0)
+    {
+        return;
+    }
 
-    size_t connectorsCounted = 0;
-    size_t connectorsTried = 0;
-    m_in_crossing_rerouting_stage = true;
-
+    RouteIndex index;
     for (ConnRefList::const_iterator it = connRefs.begin();
             it != connRefs.end(); ++it)
     {
-        if ((connectorsCounted >= MAX_CONNECTORS) ||
-                (connectorsTried >= MAX_CONNECTORS))
-        {
-            break;
-        }
-
         ConnRef *conn = *it;
         if (conn->routingType() != ConnType_Orthogonal)
         {
             continue;
         }
+        Avoid::Polygon &route = conn->displayRoute();
+        if (route.size() < 2)
+        {
+            continue;
+        }
+        index.conns.push_back(conn);
+        index.bounds.push_back(route.offsetBoundingBox(0.0));
+    }
+    index.build();
+
+    std::vector<unsigned int> stamps(index.conns.size(), 0);
+    unsigned int stamp = 0;
+    std::vector<size_t> scratch;
+    std::vector<size_t> routeCandidates;
+
+    size_t connectorsCounted = 0;
+    size_t connectorsTried = 0;
+    m_in_crossing_rerouting_stage = true;
+
+    for (size_t ind = 0; ind < index.conns.size(); ++ind)
+    {
+        if ((connectorsCounted >= limit) || (connectorsTried >= limit))
+        {
+            break;
+        }
+
+        ConnRef *conn = index.conns[ind];
 
         performContinuationCheck(TransactionPhaseCrossingDetection,
-                connectorsCounted, MAX_CONNECTORS);
+                connectorsCounted, limit);
         if (m_abort_transaction)
         {
             m_in_crossing_rerouting_stage = false;
             return;
+        }
+
+        // Only a route that overlaps another route can have a crossing, and
+        // the index answers that without counting anything.
+        if (!index.overlapsAnother(index.bounds[ind], ind, scratch, stamps,
+                    stamp))
+        {
+            continue;
         }
 
         ConnEnd *ends[2] = { conn->m_src_connend, conn->m_dst_connend };
@@ -1742,7 +1878,7 @@ void Router::improvePinChoice(void)
             {
                 baseCost = connend->m_active_pin->m_connection_cost;
             }
-            std::vector<ShapeConnectionPin *> candidates;
+            std::vector<ShapeConnectionPin *> pinCandidates;
             ShapeConnectionPinSet &pins = connend->m_anchor_obj->m_connection_pins;
             for (ShapeConnectionPinSet::iterator pinIt = pins.begin();
                     pinIt != pins.end(); ++pinIt)
@@ -1761,14 +1897,14 @@ void Router::improvePinChoice(void)
                 {
                     continue;
                 }
-                candidates.push_back(pin);
+                pinCandidates.push_back(pin);
             }
-            if (candidates.size() < 2)
+            if (pinCandidates.size() < 2)
             {
                 continue;
             }
             // Deterministic order: by position, then by id.
-            std::sort(candidates.begin(), candidates.end(),
+            std::sort(pinCandidates.begin(), pinCandidates.end(),
                     [](ShapeConnectionPin *a, ShapeConnectionPin *b)
                     {
                         if (a->m_vertex->point.x != b->m_vertex->point.x)
@@ -1783,7 +1919,8 @@ void Router::improvePinChoice(void)
                     });
 
             ++connectorsCounted;
-            const unsigned int baseCrossings = crossingsForConnector(conn);
+            const unsigned int baseCrossings = countRouteCrossings(index,
+                    ind, routeCandidates, stamps, stamp);
             if (baseCrossings == 0)
             {
                 // Nothing to gain for this connector.
@@ -1799,14 +1936,14 @@ void Router::improvePinChoice(void)
             unsigned int bestCrossings = baseCrossings;
             ShapeConnectionPin *bestPin = basePin;
 
-            for (size_t i = 0; i < candidates.size(); ++i)
+            for (size_t i = 0; i < pinCandidates.size(); ++i)
             {
-                ShapeConnectionPin *pin = candidates[i];
+                ShapeConnectionPin *pin = pinCandidates[i];
                 if (pin == basePin)
                 {
                     continue;
                 }
-                if (++connectorsTried > MAX_CONNECTORS)
+                if (++connectorsTried > limit)
                 {
                     break;
                 }
@@ -1824,7 +1961,8 @@ void Router::improvePinChoice(void)
                     // nothing about it.
                     continue;
                 }
-                const unsigned int crossings = crossingsForConnector(conn);
+                const unsigned int crossings = countRouteCrossings(index,
+                        ind, routeCandidates, stamps, stamp);
                 if (crossings < bestCrossings)
                 {
                     bestCrossings = crossings;

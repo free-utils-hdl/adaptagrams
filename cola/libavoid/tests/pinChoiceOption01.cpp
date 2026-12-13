@@ -83,7 +83,8 @@ struct Sample
     int crossings;
 };
 
-Sample route(const bool useOption, const double penalty, const double pinBCost)
+Sample route(const bool useOption, const double penalty, const double pinBCost,
+        const double limit = -1.0)
 {
     Router router(OrthogonalRouting);
     router.setRoutingParameter(idealNudgingDistance, 12);
@@ -92,6 +93,10 @@ Sample route(const bool useOption, const double penalty, const double pinBCost)
     if (useOption)
     {
         router.setRoutingOption(choosePinsByCrossingCount, true);
+    }
+    if (limit >= 0.0)
+    {
+        router.setRoutingParameter(pinChoiceConnectorLimit, limit);
     }
 
     Polygon mainPoly = rectOf(0, 0, 100, 100);
@@ -162,6 +167,8 @@ int main(void)
             route(true, kSmallPenalty, 0.0), kPinBY, 0, &problems);
     expect("option on, but the pin costs more",
             route(true, 0.0, 10.0), kPinAY, 1, &problems);
+    expect("option on, limit 0 switches it off",
+            route(true, 0.0, 0.0, 0.0), kPinAY, 1, &problems);
 
     if (problems == 0)
     {
