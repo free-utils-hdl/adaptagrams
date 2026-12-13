@@ -1259,6 +1259,14 @@ class CrossingConnectorsInfo
                     continue;
                 }
 
+                if (it->first->hasFixedRoute())
+                {
+                    // A fixed route is a constraint for the others, never a
+                    // candidate for rerouting: its crossings cannot be removed
+                    // by moving it, only by moving the other connector.
+                    continue;
+                }
+
                 // It has crossings.  Determine if it has the most crossings
                 // of the connectors we've seen, or if it is tied but has
                 // a greater estimated cost.  If so, it is our new candidate.
@@ -1527,6 +1535,17 @@ void Router::improveCrossings(void)
                     connIt != orderedConnList.end(); ++connIt)
             {
                 ConnRef *conn = connIt->second;
+
+                // A fixed route is the user's routing, not something this pass
+                // may replace.  The main routing loop skips such connectors,
+                // and doing the same here keeps their route intact while the
+                // other connectors in the crossing group are still rerouted
+                // around them.
+                if (conn->hasFixedRoute())
+                {
+                    continue;
+                }
+
                 if (pass == 0)
                 {
                     ++numOfConnsToReroute;
