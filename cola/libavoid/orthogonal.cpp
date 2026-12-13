@@ -27,6 +27,7 @@
 #include <cfloat>
 #include <cmath>
 #include <set>
+#include <map>
 #include <list>
 #include <algorithm>
 
@@ -2609,6 +2610,72 @@ void ImproveOrthogonalRoutes::nudgeOrthogonalRoutes(size_t dimension,
 
     size_t totalSegmentsToShift = m_segment_list.size();
     size_t numOfSegmentsShifted = 0;
+
+    // Index the segments for the region collection below.  Two segments can
+    // only overlap if their extents along the other dimension overlap, so
+    // bucket the segments by that extent and let a segment query just the
+    // buckets it covers.  Without this the collection rescanned the whole
+    // segment list after every addition, which is what made nudging quadratic
+    // in the number of segments (issue #39).
+    const size_t altDim = (dimension + 1) % 2;
+    std::vector<ShiftSegment *> allSegs(m_segment_list.begin(),
+            m_segment_list.end());
+    std::vector<ShiftSegmentList::iterator> segIters;
+    segIters.reserve(allSegs.size());
+    for (ShiftSegmentList::iterator it = m_segment_list.begin();
+            it != m_segment_list.end(); ++it)
+    {
+        segIters.push_back(it);
+    }
+
+    std::map<ShiftSegment *, size_t> segIndex;
+    double lowestAlt = 0.0;
+    double highestAlt = 0.0;
+    for (size_t i = 0; i < allSegs.size(); ++i)
+    {
+        segIndex[allSegs[i]] = i;
+        const double low = allSegs[i]->lowPoint()[altDim];
+        const double high = allSegs[i]->highPoint()[altDim];
+        if (i == 0)
+        {
+            lowestAlt = low;
+            highestAlt = high;
+        }
+        else
+        {
+            lowestAlt = std::min(lowestAlt, low);
+            highestAlt = std::max(highestAlt, high);
+        }
+    }
+
+    const size_t bucketCount = std::max<size_t>(1,
+            2 * (size_t)std::sqrt((double)std::max<size_t>(allSegs.size(), 1)));
+    const double bucketWidth = (bucketCount > 1) ?
+            (highestAlt - lowestAlt) / (double)bucketCount : 0.0;
+
+    const auto bucketOf = [&](const double value) -> size_t
+    {
+        if (bucketWidth <= 0.0)
+        {
+            return 0;
+        }
+        const size_t bucket = (size_t)((value - lowestAlt) / bucketWidth);
+        return std::min(bucket, bucketCount - 1);
+    };
+
+    std::vector<std::vector<size_t> > buckets(bucketCount);
+    for (size_t i = 0; i < allSegs.size(); ++i)
+    {
+        const size_t first = bucketOf(allSegs[i]->lowPoint()[altDim]);
+        const size_t last = bucketOf(allSegs[i]->highPoint()[altDim]);
+        for (size_t b = first; b <= last; ++b)
+        {
+            buckets[b].push_back(i);
+        }
+    }
+
+    std::vector<bool> stillListed(allSegs.size(), true);
+
     // Do the actual nudging.
     ShiftSegmentList currentRegion;
     while (!m_segment_list.empty())
@@ -2627,65 +2694,50 @@ void ImproveOrthogonalRoutes::nudgeOrthogonalRoutes(size_t dimension,
         currentRegion.push_back(currentSegment);
         m_segment_list.erase(m_segment_list.begin());
 
-        // Extent of the region gathered so far.  A candidate that overlaps no
-        // member of the region cannot join it, and ShiftSegment::overlapsWith()
-        // requires both an overlap along the other dimension and an overlap of
-        // the space limits, so those two range tests reject most candidates
-        // with a few comparisons instead of a scan of the whole region.  This
-        // loop is otherwise quadratic in the number of segments and dominated
-        // the routing time in the scene of issue #39.
-        const size_t altDim = (dimension + 1) % 2;
-        double regionMinAlt = currentSegment->lowPoint()[altDim];
-        double regionMaxAlt = currentSegment->highPoint()[altDim];
-        double regionMinSpace = currentSegment->minSpaceLimit;
-        double regionMaxSpace = currentSegment->maxSpaceLimit;
+        stillListed[segIndex[currentSegment]] = false;
 
-        for (ShiftSegmentList::iterator curr = m_segment_list.begin();
-                curr != m_segment_list.end(); )
+        // Segments that overlap a member of the region but are not part of it
+        // yet, in index order.  The list scan this replaces always added the
+        // lowest-indexed candidate that overlapped the region and then started
+        // again from the beginning, so taking the lowest index from this set
+        // reproduces exactly the same region contents and order.
+        std::set<size_t> pending;
+        const auto addNeighbours = [&](ShiftSegment *segment)
         {
-            ShiftSegment *candidate = *curr;
-            const Point &candLow = candidate->lowPoint();
-            const Point &candHigh = candidate->highPoint();
-
-            // Kept conservative: segments that merely touch must still be
-            // considered, so the comparisons are strict.
-            const bool couldOverlap = !((
-                    (candHigh[altDim] < regionMinAlt) ||
-                    (candLow[altDim] > regionMaxAlt) ||
-                    (candidate->minSpaceLimit > regionMaxSpace) ||
-                    (regionMinSpace > candidate->maxSpaceLimit)));
-
-            bool overlaps = false;
-            if (couldOverlap)
+            const size_t first = bucketOf(segment->lowPoint()[altDim]);
+            const size_t last = bucketOf(segment->highPoint()[altDim]);
+            for (size_t b = first; b <= last; ++b)
             {
-                for (ShiftSegmentList::iterator curr2 = currentRegion.begin();
-                        curr2 != currentRegion.end(); ++curr2)
+                for (size_t c = 0; c < buckets[b].size(); ++c)
                 {
-                    if (candidate->overlapsWith(*curr2, dimension))
+                    const size_t candidate = buckets[b][c];
+                    if (!stillListed[candidate] ||
+                            (pending.count(candidate) > 0))
                     {
-                        overlaps = true;
-                        break;
+                        continue;
+                    }
+                    if (allSegs[candidate]->overlapsWith(segment, dimension))
+                    {
+                        pending.insert(candidate);
                     }
                 }
             }
-            if (overlaps)
+        };
+
+        addNeighbours(currentSegment);
+        while (!pending.empty())
+        {
+            const size_t next = *pending.begin();
+            pending.erase(pending.begin());
+            if (!stillListed[next])
             {
-                currentRegion.push_back(candidate);
-                m_segment_list.erase(curr);
-                regionMinAlt = std::min(regionMinAlt, (double)candLow[altDim]);
-                regionMaxAlt = std::max(regionMaxAlt, (double)candHigh[altDim]);
-                regionMinSpace = std::min(regionMinSpace,
-                        (double)candidate->minSpaceLimit);
-                regionMaxSpace = std::max(regionMaxSpace,
-                        (double)candidate->maxSpaceLimit);
-                // Consider segments from the beginning, since we may have
-                // since passed segments that overlap with the new set.
-                curr = m_segment_list.begin();
+                continue;
             }
-            else
-            {
-                ++curr;
-            }
+            ShiftSegment *candidate = allSegs[next];
+            currentRegion.push_back(candidate);
+            stillListed[next] = false;
+            m_segment_list.erase(segIters[next]);
+            addNeighbours(candidate);
         }
 
         if (! justUnifying)
