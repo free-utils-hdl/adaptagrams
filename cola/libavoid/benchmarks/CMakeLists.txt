@@ -80,6 +80,7 @@ add_executable(libavoid_benchmarks
     grid.cpp
     hyperedges.cpp
     largeScenes.cpp
+    strip.cpp
 )
 set_target_properties(libavoid_benchmarks PROPERTIES CXX_STANDARD 17)
 target_link_libraries(libavoid_benchmarks avoid_test_scenes avoid
