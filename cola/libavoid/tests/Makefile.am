@@ -96,6 +96,8 @@ check_PROGRAMS = \
 	fixedRoute01 \
 	moveShapeToSameRect01 \
 	nudgingNoLeftBdry \
+	pinChoiceOption01 \
+	pinCrossing01 \
 	scaling01
 
 # problem_SOURCES = problem.cpp
@@ -232,6 +234,10 @@ fixedRoute01_SOURCES = fixedRoute01.cpp
 moveShapeToSameRect01_SOURCES = moveShapeToSameRect01.cpp
 
 nudgingNoLeftBdry_SOURCES = nudgingNoLeftBdry.cpp
+
+pinChoiceOption01_SOURCES = pinChoiceOption01.cpp
+
+pinCrossing01_SOURCES = pinCrossing01.cpp
 
 scaling01_SOURCES = scaling01.cpp
 

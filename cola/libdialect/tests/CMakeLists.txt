@@ -134,6 +134,7 @@ add_dialect_test(NAME trees SOURCES trees.cpp)
 add_dialect_test(NAME trees2 SOURCES trees2.cpp)
 add_dialect_test(NAME vpsc01 SOURCES vpsc01.cpp)
 add_dialect_test(NAME holaNodeEdges SOURCES holaNodeEdges.cpp)
+add_dialect_test(NAME holaComponents SOURCES holaComponents.cpp)
 
 # These take a few minutes each and are disabled in the automake build as well.
 if(BUILD_SLOW_TESTS)

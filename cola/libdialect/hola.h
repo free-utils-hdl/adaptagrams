@@ -50,6 +50,27 @@ void doHOLA(dialect::Graph &G, const dialect::HolaOpts &holaOpts, dialect::Logge
 //!                    are set in the Graph's SepMatrix.
 void doHOLA(dialect::Graph &G);
 
+//! @brief  Lay out the connected components of a possibly disconnected Graph.
+//!
+//! If G has at most one connected component this is exactly doHOLA(G, opts,
+//! logger).  Otherwise G's constraints are cleared, each component with at
+//! least one edge is laid out on its own with doHOLA() and its constraints are
+//! copied back into G, and the components are placed left to right in the
+//! order returned by Graph::getConnComps() (ascending smallest node ID), with
+//! their top-left corners at y = 0 and a gap of G.getIEL() between their
+//! bounding boxes.  Isolated nodes are only translated, not laid out.  The
+//! extra boundary gap of G's separation matrix is set to G.getIEL() / 2.
+//! This function does not change the behaviour of doHOLA().
+//!
+//! @param[in, out] G  The Graph to be laid out.
+//! @param[in] opts  Options controlling the layout of each component.
+//! @param[out] logger  Optional Logger passed to each doHOLA() call.
+void doHOLAComponents(dialect::Graph &G, const dialect::HolaOpts &holaOpts,
+        dialect::Logger *logger = nullptr);
+
+//! @brief  Convenience function to lay out connected components with default options.
+void doHOLAComponents(dialect::Graph &G);
+
 
 } // namespace dialect
 

@@ -88,15 +88,40 @@ class LayoutEdgeSegmentSeparation
     vpsc::Variable *var1;
     vpsc::Variable *var2;
     ConnRef *connRef;
+    size_t index1;
+    size_t index2;
+    double pos1;
+    double pos2;
 
     bool operator<(const LayoutEdgeSegmentSeparation& rhs) const
     {
-        COLA_ASSERT((var1 != rhs.var1) || (var2 != rhs.var2));
-        if (distance == rhs.distance)
+        if (distance != rhs.distance)
         {
-            return (var1 < rhs.var1) || (var2 < rhs.var2);
+            return distance < rhs.distance;
         }
-        return distance < rhs.distance;
+        // Break ties on scene-defined data, not on allocator addresses.  The
+        // old tie-break "(var1 < rhs.var1) || (var2 < rhs.var2)" was not a
+        // strict weak ordering: for two entries at the same distance it could
+        // return true in both directions, which makes std::set undefined
+        // behaviour and made the order of tied S-bend candidates depend on
+        // where the allocator placed the variables (Aksem #104).
+        if (connRef->id() != rhs.connRef->id())
+        {
+            return connRef->id() < rhs.connRef->id();
+        }
+        if (pos1 != rhs.pos1)
+        {
+            return pos1 < rhs.pos1;
+        }
+        if (pos2 != rhs.pos2)
+        {
+            return pos2 < rhs.pos2;
+        }
+        if (index1 != rhs.index1)
+        {
+            return index1 < rhs.index1;
+        }
+        return index2 < rhs.index2;
     }
 };
 typedef std::set<LayoutEdgeSegmentSeparation> LayoutEdgeSegmentSeparations;
@@ -914,6 +939,10 @@ static void processLayoutConstraintEvent(LayoutScanlineNodeSet& scanline,
                 newLess.var1 = les->variable;
                 newLess.var2 = otherLes->variable;
                 newLess.connRef = les->connRef;
+                newLess.index1 = les->indexes.front();
+                newLess.index2 = otherLes->indexes.front();
+                newLess.pos1 = les->lowPoint()[les->dimension];
+                newLess.pos2 = otherLes->lowPoint()[otherLes->dimension];
                 if (newLess.distance < moveLimit)
                 {
                     less.insert(newLess);

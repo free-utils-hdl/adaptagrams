@@ -136,6 +136,8 @@ set(TEST_CASES
     fixedRoute01
     moveShapeToSameRect01
     nudgingNoLeftBdry
+    pinChoiceOption01
+    pinCrossing01
     scaling01
 )
 
@@ -177,17 +179,21 @@ set(NEW_TEST_CASES
     hyperedgeRerouterRegistrations
     junctionMerge
     moveShapeOntoItself
+    indexedAStar
     nudgeSharedPaths
+    polygonConstAccess
     routingCancellation
     searchState
     threads
     transformConnectionPins
     visibilityGraphMerges
     vpsc
+    weightedAStar
     orthogonal/hierarchical
     orthogonal/nudging
     orthogonal/nudgingRoutePairs
     orthogonal/oneSidedChannels
+    orthogonal/pinChoiceCrossings
     orthogonal/unsatisfiedRanges
 )
 

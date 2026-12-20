@@ -107,6 +107,39 @@ void dialect::doHOLA(Graph &G) {
     doHOLA(G, opts);
 }
 
+void dialect::doHOLAComponents(Graph &G) {
+    HolaOpts opts;
+    doHOLAComponents(G, opts);
+}
+
+void dialect::doHOLAComponents(Graph &G, const HolaOpts &holaOpts,
+        Logger *logger) {
+    if (G.getNumNodes() == 0) return;
+
+    std::vector<Graph_SP> comps = G.getConnComps();
+    if (comps.size() <= 1) {
+        doHOLA(G, holaOpts, logger);
+        return;
+    }
+
+    // Each component is laid out independently and placed left to right, with
+    // top-left corners aligned at y = 0 and a gap of one ideal edge length.
+    // Graph::getConnComps() orders components by ascending smallest node ID.
+    double gap = G.getIEL();
+    double x = 0.0;
+    G.clearAllConstraints();
+    for (Graph_SP &c : comps) {
+        if (c->getNumEdges() > 0) {
+            doHOLA(*c, holaOpts, logger);
+            c->setCorrespondingConstraints(G);
+        }
+        BoundingBox b = c->getBoundingBox();
+        c->translate(x - b.x, -b.y);
+        x += b.w() + gap;
+    }
+    G.getSepMatrix().setExtraBdryGap(gap / 2.0);
+}
+
 void dialect::doHOLA(Graph &G, const HolaOpts &holaOpts, Logger *logger) {
 
     // If there's no edges, there's nothing to do.
