@@ -25,6 +25,8 @@
 #ifndef AVOID_ACTIONINFO_H
 #define AVOID_ACTIONINFO_H
 
+#include "libavoid/dllexport.h"
+
 #include <list>
 
 #include "libavoid/actioninfo.h"
@@ -56,7 +58,7 @@ enum ActionType {
 
 typedef std::list<std::pair<unsigned int, ConnEnd> > ConnUpdateList;
 
-class ActionInfo {
+class AVOID_EXPORT ActionInfo {
     public:
         ActionInfo(ActionType t, ShapeRef *s, const Polygon& p, bool fM);
         ActionInfo(ActionType t, ShapeRef *s);

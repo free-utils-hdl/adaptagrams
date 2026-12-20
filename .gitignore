@@ -1,4 +1,7 @@
 .DS_Store
 .vscode
 .idea
-
+build/
+build_rel/
+build-*/
+history/

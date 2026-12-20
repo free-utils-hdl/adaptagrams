@@ -230,7 +230,7 @@ void makeFeasible(vpsc::Rectangles& rs, vector<cola::Edge>& edges,
         unsigned int shapeID = i + 1;
         new Avoid::ShapeRef(router, shapeRect, shapeID);
     }
-    Avoid::ConnRef *connRefs[edges.size()];
+    std::vector<Avoid::ConnRef *> connRefs(edges.size());
     for(unsigned i=0;i<edges.size();++i)
     {
         cola::Edge e=edges[i];

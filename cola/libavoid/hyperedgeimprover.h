@@ -25,6 +25,8 @@
 #ifndef AVOID_IMPROVEHYPEREDGES_H
 #define AVOID_IMPROVEHYPEREDGES_H
 
+#include "libavoid/dllexport.h"
+
 #include <map>
 #include <set>
 #include <list>
@@ -48,7 +50,7 @@ typedef std::set<JunctionRef *> JunctionSet;
 typedef std::list<ConnRef *> ConnRefList;
 typedef std::list<JunctionRef *> JunctionRefList;
 
-class HyperedgeImprover
+class AVOID_EXPORT HyperedgeImprover
 {
 public:
     // Constructor.
