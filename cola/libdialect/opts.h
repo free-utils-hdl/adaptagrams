@@ -115,6 +115,9 @@ struct HolaOpts {
     double routingScalar_segmentPenalty = 0.5;
     //! Other routing parameters take an absolute value.
     double routingAbs_nudgingDistance = 4.0;
+    //! Draw at most one line from each side of a node. Edges that leave by the same
+    //! side share a line until they diverge, instead of running in parallel.
+    bool singleLinePerSide = false;
 
 
     //! Tree Placement
