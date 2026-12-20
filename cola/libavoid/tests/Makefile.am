@@ -95,7 +95,8 @@ check_PROGRAMS = \
 	connectionpinRegression \
 	fixedRoute01 \
 	moveShapeToSameRect01 \
-	nudgingNoLeftBdry
+	nudgingNoLeftBdry \
+	scaling01
 
 # problem_SOURCES = problem.cpp
 
@@ -231,6 +232,8 @@ fixedRoute01_SOURCES = fixedRoute01.cpp
 moveShapeToSameRect01_SOURCES = moveShapeToSameRect01.cpp
 
 nudgingNoLeftBdry_SOURCES = nudgingNoLeftBdry.cpp
+
+scaling01_SOURCES = scaling01.cpp
 
 TESTS = $(check_PROGRAMS)
 

@@ -138,6 +138,7 @@ set(TEST_CASES
     fixedRoute01
     moveShapeToSameRect01
     nudgingNoLeftBdry
+    scaling01
 )
 
 foreach(TEST_CASE IN LISTS TEST_CASES)
@@ -181,11 +182,14 @@ set(NEW_TEST_CASES
     moveShapeOntoItself
     nudgeSharedPaths
     routingCancellation
+    searchState
     threads
     transformConnectionPins
+    visibilityGraphMerges
     vpsc
     orthogonal/hierarchical
     orthogonal/nudging
+    orthogonal/nudgingRoutePairs
     orthogonal/oneSidedChannels
     orthogonal/unsatisfiedRanges
 )
