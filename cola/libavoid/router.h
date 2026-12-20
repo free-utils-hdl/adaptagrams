@@ -882,7 +882,11 @@ class AVOID_EXPORT Router {
         //! next processTransaction().
         //!
         //! An object created and deleted in the same transaction may appear
-        //! in both a "new" and a "deleted" list.
+        //! in both a "new" and a "deleted" list, and an object reported as new
+        //! by HyperedgeRerouter::newAndDeletedObjectLists() may be reported as
+        //! deleted here.  Collect all lists from the transaction before
+        //! updating a model, with "deleted" taking precedence over "new"
+        //! (Aksem #74).
         //!
         //! @return A HyperedgeNewAndDeletedObjectLists containing lists of 
         //!         junctions and connectors created and deleted.
@@ -974,6 +978,7 @@ class AVOID_EXPORT Router {
         void adjustClustersWithAdd(const PolygonInterface& poly,
                 const int p_cluster);
         void adjustClustersWithDel(const int p_cluster);
+        void markAllConnectorsForRerouting(void);
         void rerouteAndCallbackConnectors(void);
         bool processTransactionOnce(void);
         void processTransactionIfImmediate(void);

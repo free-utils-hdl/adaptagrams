@@ -100,6 +100,8 @@ class AVOID_EXPORT Obstacle
         VertInf *lastVert(void);
         Box routingBox(void) const;
         Polygon routingPolygon(void) const;
+        //! Returns the connectors attached to this obstacle, ordered by
+        //! ascending ConnRef::id() (Aksem #69).
         ConnRefList attachedConnectors(void) const;
 
     private:

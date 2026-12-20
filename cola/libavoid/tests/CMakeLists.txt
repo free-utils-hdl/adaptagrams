@@ -169,6 +169,7 @@ else()
 endif()
 
 set(NEW_TEST_CASES
+    attachedConnectors
     checkpointDirections
     checkpointReroute
     clusterCrossing

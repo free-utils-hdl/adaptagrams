@@ -82,8 +82,11 @@ void ClusterRef::makeInactive(void)
 
 void ClusterRef::setNewPoly(const Polygon& poly)
 {
+    m_router->adjustClustersWithDel(m_id);
     m_polygon = ReferencingPolygon(poly, m_router);
     m_rectangular_polygon = m_polygon.boundingRectPolygon();
+    m_router->adjustClustersWithAdd(m_polygon, m_id);
+    m_router->markAllConnectorsForRerouting();
 }
 
 
