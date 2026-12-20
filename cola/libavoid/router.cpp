@@ -935,6 +935,7 @@ void Router::addCluster(ClusterRef *cluster)
     const ReferencingPolygon& poly = cluster->polygon();
 
     adjustClustersWithAdd(poly, pid);
+    markAllConnectorsForRerouting();
 }
 
 
@@ -945,6 +946,7 @@ void Router::deleteCluster(ClusterRef *cluster)
     unsigned int pid = cluster->id();
     
     adjustClustersWithDel(pid);
+    markAllConnectorsForRerouting();
 
     m_currently_calling_destructors = true;
     delete cluster;
@@ -1194,16 +1196,13 @@ void Router::rerouteAndCallbackConnectors(void)
         return;
     }
 
-    // Find a list of all the deleted connectors in hyperedges.
+    // Find a list of all the deleted connectors in hyperedges.  The
+    // rerouter's deleted connectors were returned by calcHyperedgeConnectors()
+    // and skipped from the routing loop above, so they cannot be in
+    // reroutedConns and need not be filtered here (Aksem #45).
     HyperedgeNewAndDeletedObjectLists changedHyperedgeObjs = 
             m_hyperedge_improver.newAndDeletedObjectLists();
     ConnRefList deletedConns = changedHyperedgeObjs.deletedConnectorList;
-    for (size_t index = 0; index < m_hyperedge_rerouter.count(); ++index)
-    {
-        changedHyperedgeObjs = 
-                m_hyperedge_rerouter.newAndDeletedObjectLists(index);
-        deletedConns.merge(changedHyperedgeObjs.deletedConnectorList);
-    }
 
     // Completion can still be declined. Check it before callbacks publish routes.
     performContinuationCheck(TransactionPhaseCompleted, 1, 1);
@@ -2354,6 +2353,19 @@ void Router::adjustClustersWithDel(const int p_cluster)
     {
         (*k).second.erase(p_cluster);
     }
+}
+
+
+void Router::markAllConnectorsForRerouting(void)
+{
+    // A cluster changes clusterCrossingPenalty for every connector, so routes
+    // computed before the change may need to be redone (Aksem #135).
+    for (ConnRefList::iterator it = connRefs.begin(); it != connRefs.end();
+            ++it)
+    {
+        (*it)->m_needs_reroute_flag = true;
+    }
+    registerSettingsChange();
 }
 
 

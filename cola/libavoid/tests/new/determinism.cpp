@@ -85,7 +85,9 @@ std::string drawing(Router *router)
 }
 
 // Routes `scene` with objects at ascending and then descending addresses and
-// returns both drawings.
+// returns both drawings.  Scene callbacks must not use gtest assertions:
+// failure messages allocated while the arena is active only live until the
+// next pass overwrites the arena (Aksem #72).
 template <typename Scene>
 std::pair<std::string, std::string> routeBothWays(Scene scene)
 {
@@ -95,8 +97,10 @@ std::pair<std::string, std::string> routeBothWays(Scene scene)
         Router *router = new Router(OrthogonalRouting);
         scene(router);
         router->processTransaction();
-        drawn[pass] = drawing(router);
+        // Copy the drawing out of the arena, which the next pass overwrites.
+        std::string result = drawing(router);
         arena::end();
+        drawn[pass] = result;
         // The router lives in the arena, which is simply reset for the next
         // pass; it is not destroyed.
     }

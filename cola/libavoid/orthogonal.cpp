@@ -79,8 +79,8 @@ class UnsignedPair
             return m_index2 < rhs.m_index2;
         }
     private:
-        unsigned short m_index1;
-        unsigned short m_index2;
+        unsigned m_index1;
+        unsigned m_index2;
 };
 typedef std::set<UnsignedPair> UnsignedPairSet;
 
@@ -295,6 +295,103 @@ class NudgingShiftSegment : public ShiftSegment
         {
             return sBend || zBend;
         }
+        // Returns the direction (-1 or 1) in which the route continues from
+        // the given end of this segment, if the adjoining segment is a fixed
+        // first or last segment of the connector.  Returns 0 otherwise.
+        // farEnd is set to the position of the far end of that fixed segment.
+        int fixedFinalNeighbourDirection(const bool atLowEnd,
+                double& farEnd) const
+        {
+            if ((indexes.size() != 2) || connRef->router()->routingOption(
+                    nudgeOrthogonalSegmentsConnectedToShapes))
+            {
+                return 0;
+            }
+            const PolyLine& route = connRef->displayRoute();
+            const size_t endIndex = atLowEnd ? indexes.front() : indexes.back();
+            const size_t otherIndex = atLowEnd ? indexes.back() : indexes.front();
+            size_t neighbourIndex;
+            if ((endIndex + 1 == otherIndex) && (endIndex == 1))
+            {
+                neighbourIndex = 0;
+            }
+            else if ((otherIndex + 1 == endIndex) &&
+                    (endIndex + 2 == route.size()))
+            {
+                neighbourIndex = endIndex + 1;
+            }
+            else
+            {
+                return 0;
+            }
+            farEnd = route.ps[neighbourIndex][dimension];
+            const double delta = farEnd - route.ps[endIndex][dimension];
+            return (delta < 0) ? -1 : ((delta > 0) ? 1 : 0);
+        }
+        // Two segments of different connectors can each adjoin a fixed first
+        // or last segment where both of these lie on the same line, e.g.,
+        // for ports at the same height.  The fixed segments can't be nudged
+        // apart, so they overlap unless these segments are ordered so that
+        // the fixed segments head away from each other:
+        //
+        //    X---+                     +---X
+        //        |                     |
+        //    X---+---+---X   ==>   X---+ +---X
+        //            |                   |
+        //            +---X               +---X
+        //
+        // Returns -1 if this segment has to be placed before rhs, 1 if it
+        // has to be placed after rhs, or 0 if there is no such requirement.
+        int orderForCollinearFixedNeighbours(
+                const NudgingShiftSegment *rhs) const
+        {
+            if (connRef == rhs->connRef)
+            {
+                return 0;
+            }
+            const size_t altDim = (dimension + 1) % 2;
+            for (int end = 0; end < 2; ++end)
+            {
+                const bool atLowEnd = (end == 0);
+                const Point& endPt = atLowEnd ? lowPoint() : highPoint();
+                double farEnd = 0;
+                const int direction =
+                        fixedFinalNeighbourDirection(atLowEnd, farEnd);
+                if (direction == 0)
+                {
+                    continue;
+                }
+                for (int rhsEnd = 0; rhsEnd < 2; ++rhsEnd)
+                {
+                    const bool rhsAtLowEnd = (rhsEnd == 0);
+                    const Point& rhsEndPt = rhsAtLowEnd ?
+                            rhs->lowPoint() : rhs->highPoint();
+                    if (endPt[altDim] != rhsEndPt[altDim])
+                    {
+                        continue;
+                    }
+                    double rhsFarEnd = 0;
+                    const int rhsDirection = rhs->fixedFinalNeighbourDirection(
+                            rhsAtLowEnd, rhsFarEnd);
+                    if ((rhsDirection == 0) || (rhsDirection == direction))
+                    {
+                        continue;
+                    }
+                    // The fixed segment heading towards lower positions has
+                    // to end below the other one for them to ever overlap.
+                    // If so, its segment has to be placed first.
+                    if ((direction < 0) && (farEnd < rhsFarEnd))
+                    {
+                        return -1;
+                    }
+                    if ((rhsDirection < 0) && (rhsFarEnd < farEnd))
+                    {
+                        return 1;
+                    }
+                }
+            }
+            return 0;
+        }
         // This counts segments that are collinear and share an endpoint as
         // overlapping.  This allows them to be nudged apart where possible.
         bool overlapsWith(const ShiftSegment *rhsSuper, const size_t dim) const
@@ -333,6 +430,12 @@ class NudgingShiftSegment : public ShiftSegment
                         // then we don't want these segments to ever touch
                         // or slide past each other, so they are always
                         // considered to be overlapping.
+                        return true;
+                    }
+                    else if (orderForCollinearFixedNeighbours(rhs) != 0)
+                    {
+                        // Their order matters, since the wrong order makes
+                        // the adjoining fixed segments overlap.
                         return true;
                     }
                     else if ((rhs->sBend && sBend) || (rhs->zBend && zBend))
@@ -2646,6 +2749,49 @@ static ShiftSegmentList linesort(bool nudgeFinalSegments,
 }
 
 
+// Moves segments forward in the sorted list where they have to be placed
+// before an earlier, overlapping segment to keep collinear fixed segments
+// apart.  Only the moved segment changes its order, so the order of all other
+// segments by position is kept.  Returns whether any segment was moved.
+static bool orderForCollinearFixedSegments(ShiftSegmentList& segments)
+{
+    bool reordered = false;
+    // Conflicting requirements could move segments back and forth, so the
+    // number of passes is limited.
+    for (size_t pass = 0; pass < segments.size(); ++pass)
+    {
+        bool moved = false;
+        for (ShiftSegmentList::iterator curr = segments.begin();
+                !moved && (curr != segments.end()); ++curr)
+        {
+            const NudgingShiftSegment *currSeg =
+                    static_cast<const NudgingShiftSegment *> (*curr);
+            for (ShiftSegmentList::iterator later = std::next(curr);
+                    later != segments.end(); ++later)
+            {
+                const NudgingShiftSegment *laterSeg =
+                        static_cast<const NudgingShiftSegment *> (*later);
+                // The order only matters for segments that are constrained
+                // against each other.
+                if (laterSeg->overlapsWith(currSeg, laterSeg->dimension) &&
+                        (laterSeg->orderForCollinearFixedNeighbours(currSeg) < 0))
+                {
+                    segments.splice(curr, segments, later);
+                    moved = true;
+                    reordered = true;
+                    break;
+                }
+            }
+        }
+        if (!moved)
+        {
+            break;
+        }
+    }
+    return reordered;
+}
+
+
 typedef std::list<ShiftSegment *> ShiftSegmentPtrList;
 
 class PotentialSegmentConstraint
@@ -2804,6 +2950,8 @@ private:
     void buildOrthogonalNudgingOrderInfo(void);
     void nudgeOrthogonalRoutes(size_t dimension,
            bool justUnifying = false);
+    bool nudgeRegion(ShiftSegmentList& currentRegion, size_t dimension,
+           bool justUnifying);
 
     Router *m_router;
     PtOrderMap m_point_orders;
@@ -2886,13 +3034,6 @@ void ImproveOrthogonalRoutes::nudgeOrthogonalRoutes(size_t dimension,
 {
     bool nudgeFinalSegments = m_router->routingOption(
             nudgeOrthogonalSegmentsConnectedToShapes);
-    bool nudgeSharedPathsWithCommonEnd = m_router->routingOption(
-            nudgeSharedPathsWithCommonEndPoint);
-    double baseSepDist = m_router->routingParameter(idealNudgingDistance);
-    COLA_ASSERT(baseSepDist >= 0);
-    // If we can fit things with the desired separation distance, then
-    // we try 10 times, reducing each time by a 10th of the original amount.
-    double reductionSteps = 10.0;
 
     size_t totalSegmentsToShift = m_segment_list.size();
     size_t numOfSegmentsShifted = 0;
@@ -3026,11 +3167,14 @@ void ImproveOrthogonalRoutes::nudgeOrthogonalRoutes(size_t dimension,
             addNeighbours(candidate);
         }
 
+        bool collinearFixedOrderUsed = false;
         if (! justUnifying)
         {
             CmpLineOrder lineSortComp(m_point_orders, dimension);
             currentRegion = linesort(nudgeFinalSegments, currentRegion,
                     lineSortComp);
+            collinearFixedOrderUsed =
+                    orderForCollinearFixedSegments(currentRegion);
         }
 
         if (currentRegion.size() == 1)
@@ -3044,13 +3188,43 @@ void ImproveOrthogonalRoutes::nudgeOrthogonalRoutes(size_t dimension,
             }
         }
 
-        // Process these segments.
-        std::list<size_t> freeIndexes;
-        Variables vs;
-        Constraints cs;
-        Constraints gapcs;
-        ShiftSegmentPtrList prevVars;
-        double sepDist = baseSepDist;
+        if (!nudgeRegion(currentRegion, dimension, justUnifying) &&
+                collinearFixedOrderUsed)
+        {
+            // Ordering segments to keep collinear fixed segments apart can
+            // contradict the channel limits.  In that case, nudge the
+            // segments in their order by position, as without this ordering.
+            CmpLineOrder lineSortComp(m_point_orders, dimension);
+            currentRegion = linesort(nudgeFinalSegments, currentRegion,
+                    lineSortComp);
+            nudgeRegion(currentRegion, dimension, justUnifying);
+        }
+        for_each(currentRegion.begin(), currentRegion.end(), delete_object());
+    }
+}
+
+
+// Nudges the segments of a sorted region apart.  Returns whether the
+// separation constraints could be satisfied.  Otherwise, the segments are
+// left in place.
+bool ImproveOrthogonalRoutes::nudgeRegion(ShiftSegmentList& currentRegion,
+        size_t dimension, bool justUnifying)
+{
+    bool nudgeSharedPathsWithCommonEnd = m_router->routingOption(
+            nudgeSharedPathsWithCommonEndPoint);
+    double baseSepDist = m_router->routingParameter(idealNudgingDistance);
+    COLA_ASSERT(baseSepDist >= 0);
+    // If we can fit things with the desired separation distance, then
+    // we try 10 times, reducing each time by a 10th of the original amount.
+    double reductionSteps = 10.0;
+
+    // Process these segments.
+    std::list<size_t> freeIndexes;
+    Variables vs;
+    Constraints cs;
+    Constraints gapcs;
+    ShiftSegmentPtrList prevVars;
+    double sepDist = baseSepDist;
 #ifdef NUDGE_DEBUG
         fprintf(stderr, "-------------------------------------------------------\n");
         fprintf(stderr, "%s -- size: %d\n", (justUnifying) ? "Unifying" : "Nudging",
@@ -3454,10 +3628,9 @@ void ImproveOrthogonalRoutes::nudgeOrthogonalRoutes(size_t dimension,
                     segment->highPoint()[XDIM], segment->variable->finalPosition);
         }
 #endif
-        for_each(currentRegion.begin(), currentRegion.end(), delete_object());
-        for_each(vs.begin(), vs.end(), delete_object());
-        for_each(cs.begin(), cs.end(), delete_object());
-    }
+    for_each(vs.begin(), vs.end(), delete_object());
+    for_each(cs.begin(), cs.end(), delete_object());
+    return satisfied;
 }
 
 

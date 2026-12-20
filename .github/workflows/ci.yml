@@ -165,6 +165,21 @@ jobs:
           path: disabled-tests
           if-no-files-found: ignore
 
+  clang-tidy:
+    runs-on: ubuntu-latest
+    continue-on-error: true
+    steps:
+      - uses: actions/checkout@v7
+
+      - name: Install clang-tidy
+        run: sudo apt-get update && sudo apt-get install -y clang-tidy
+
+      - name: Run clang-tidy (report only)
+        run: |
+          cmake -S cola -B build_tidy -DCMAKE_BUILD_TYPE=Debug \
+            -DADAPTAGRAMS_CLANG_TIDY=ON
+          cmake --build build_tidy --parallel 4
+
   bindings:
     runs-on: ubuntu-latest
     steps:

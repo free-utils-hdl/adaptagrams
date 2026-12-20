@@ -166,6 +166,7 @@ else()
 endif()
 
 set(NEW_TEST_CASES
+    attachedConnectors
     checkpointDirections
     checkpointReroute
     clusterCrossing
@@ -193,6 +194,7 @@ set(NEW_TEST_CASES
     vpsc
     weightedAStar
     orthogonal/coincidentPins
+    orthogonal/collinearFixedSegments
     orthogonal/hierarchical
     orthogonal/nudging
     orthogonal/nudgingRoutePairs

@@ -639,12 +639,19 @@ void ConnRef::setFixedExistingRoute(void)
 
 void ConnRef::setFixedRoute(const PolyLine& route)
 {
-    if (route.size() >= 2)
+    if (route.size() < 2)
     {
-        // Set endpoints based on the fixed route incase the 
-        // fixed route is later cleared.
-        setEndpoints(route.ps[0], route.ps[route.size() - 1]);
+        // A route of fewer than two points can't join the connector's ends.
+        // Treat it as a caller error: assert in debug builds, warn and ignore
+        // it in release builds (Aksem #94).
+        COLA_ASSERT(route.size() >= 2);
+        err_printf("Warning: ConnRef::setFixedRoute() called with a route "
+                "of fewer than two points; ignoring the route.\n");
+        return;
     }
+    // Set endpoints based on the fixed route incase the fixed route is later
+    // cleared.
+    setEndpoints(route.ps[0], route.ps[route.size() - 1]);
     m_has_fixed_route = true;
     m_route = route;
     m_display_route = m_route.simplify();

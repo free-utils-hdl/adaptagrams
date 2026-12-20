@@ -190,3 +190,78 @@ TEST(ClusterWithoutCornerShapes, RoomBeyondACheckpointGivesAWayAround) {
     EXPECT_EQ(routeToString(crossing->displayRoute()),
             "(50, 120) (50, 90) (250, 90) (250, 120)");
 }
+
+// Creating or deleting a cluster marks already-routed connectors for
+// rerouting, so their routes respect the new cluster crossing penalty or stop
+// making a detour around a deleted cluster (Aksem #135).
+class ClusterReroutesExistingConnector
+        : public ::testing::TestWithParam<ConnType> {};
+
+TEST_P(ClusterReroutesExistingConnector, RouteFollowsAddAndDelete) {
+    const ConnType type = GetParam();
+    Router router(OrthogonalRouting | PolyLineRouting);
+    const double corners[4][2] = {
+            { 100, 100 }, { 190, 100 }, { 100, 190 }, { 190, 190 } };
+    for (const auto& c : corners) {
+        Rectangle r(Point(c[0], c[1]), Point(c[0] + 10, c[1] + 10));
+        new ShapeRef(&router, r);
+    }
+    ConnRef *conn = new ConnRef(&router, ConnEnd(Point(50, 150)),
+            ConnEnd(Point(250, 150)));
+    conn->setRoutingType(type);
+    router.processTransaction();
+    Box clusterBox;
+    clusterBox.min = Point(100, 100);
+    clusterBox.max = Point(200, 200);
+    EXPECT_TRUE(routeEntersBox(conn->displayRoute(), clusterBox))
+            << routeToString(conn->displayRoute());
+
+    Rectangle rc(Point(100, 100), Point(200, 200));
+    ClusterRef *cluster = new ClusterRef(&router, rc);
+    router.processTransaction();
+    EXPECT_TRUE(conn->hasValidRoute());
+    EXPECT_FALSE(routeEntersBox(conn->displayRoute(), clusterBox))
+            << "route still crosses a newly created cluster: "
+            << routeToString(conn->displayRoute());
+
+    router.deleteCluster(cluster);
+    router.processTransaction();
+    EXPECT_TRUE(conn->hasValidRoute());
+    EXPECT_TRUE(routeEntersBox(conn->displayRoute(), clusterBox))
+            << "route keeps a detour around a deleted cluster: "
+            << routeToString(conn->displayRoute());
+}
+
+INSTANTIATE_TEST_SUITE_P(Types, ClusterReroutesExistingConnector,
+        ::testing::Values(ConnType_PolyLine, ConnType_Orthogonal),
+        [](const ::testing::TestParamInfo<ConnType>& info) {
+            return std::string((info.param == ConnType_Orthogonal) ?
+                    "Orthogonal" : "PolyLine");
+        });
+
+TEST(ClusterSetNewPoly, ReroutesExistingConnector) {
+    Router router(OrthogonalRouting);
+    const double corners[4][2] = {
+            { 100, 100 }, { 190, 100 }, { 100, 190 }, { 190, 190 } };
+    for (const auto& c : corners) {
+        Rectangle r(Point(c[0], c[1]), Point(c[0] + 10, c[1] + 10));
+        new ShapeRef(&router, r);
+    }
+    ConnRef *conn = new ConnRef(&router, ConnEnd(Point(50, 150)),
+            ConnEnd(Point(250, 150)));
+    router.processTransaction();
+    ClusterRef *cluster = new ClusterRef(&router,
+            Rectangle(Point(100, 100), Point(200, 200)));
+    router.processTransaction();
+    Box oldBox;
+    oldBox.min = Point(100, 100);
+    oldBox.max = Point(200, 200);
+    EXPECT_FALSE(routeEntersBox(conn->displayRoute(), oldBox));
+
+    cluster->setNewPoly(Rectangle(Point(100, 300), Point(200, 400)));
+    router.processTransaction();
+    EXPECT_TRUE(routeEntersBox(conn->displayRoute(), oldBox))
+            << "route keeps a detour after the cluster moved away: "
+            << routeToString(conn->displayRoute());
+    router.deleteCluster(cluster);
+}

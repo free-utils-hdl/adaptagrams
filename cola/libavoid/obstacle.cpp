@@ -23,6 +23,8 @@
 */
 
 
+#include <algorithm>
+
 #include "libavoid/obstacle.h"
 #include "libavoid/router.h"
 #include "libavoid/connectionpin.h"
@@ -349,6 +351,10 @@ ConnRefList Obstacle::attachedConnectors(void) const
         COLA_ASSERT(connEnd->m_conn_ref != nullptr);
         attachedConns.push_back(connEnd->m_conn_ref);
     }
+    // m_following_conns is ordered by ConnEnd address; return connectors in
+    // a deterministic order by connector id instead (Aksem #69).
+    attachedConns.sort([](const ConnRef *lhs, const ConnRef *rhs)
+            { return lhs->id() < rhs->id(); });
     return attachedConns;
 }
 

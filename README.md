@@ -97,6 +97,10 @@ Options (passed to `cmake -S cola -B build`):
 * `-DADAPTAGRAMS_BENCHMARKS=ON`: build `libavoid_benchmarks` (Google Benchmark is
   fetched at configure time).
 * `-DAVOID_PROFILE=ON`: time libavoid's routing phases.
+* `-DADAPTAGRAMS_CLANG_TIDY=ON`: run clang-tidy while compiling (requires
+  clang-tidy on `PATH`; warnings go to the build log and do not fail the build;
+  `-DADAPTAGRAMS_CLANG_TIDY_CHECKS=...` selects the checks; CI runs this as a
+  non-blocking job).
 * `-DBUILD_SWIG_PYTHON=ON`: build the SWIG Python extension.
 * `-DBUILD_SHARED_LIBS=ON|OFF`: shared or static libraries (default: shared on
   Unix, static on Windows).
@@ -116,7 +120,7 @@ from `cola` to compile from scratch.  The package version is read from
 Use from other languages
 ------------------------
 
-Bindings for use of the Adaptagrams libraries can be generated using [SWIG][swig].  The repository contains a SWIG interface file `cola/adaptagrams.i`.  We have successfully tested and used Adaptagrams from Java and Python in this way.
+Bindings for use of the Adaptagrams libraries can be generated using [SWIG][swig].  The repository contains a SWIG interface file `cola/adaptagrams.i`.  We have successfully tested and used Adaptagrams from Java and Python in this way.  In these bindings, libavoid's `Rectangle` class is named `AvoidRectangle` to avoid clashing with libvpsc's `Rectangle` (`cola/adaptagrams.i` has `%rename(AvoidRectangle) Avoid::Rectangle;`).
 
 Cola in the browser
 -------------------

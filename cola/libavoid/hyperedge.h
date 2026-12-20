@@ -112,6 +112,13 @@ typedef std::vector<VertexSet> VertexSetVector;
 //! will only be used for hyperedge improvement and will always be empty 
 //! for hyperedge rerouting.
 //!
+//! The same object may appear in both a "new" and a "deleted" list: within
+//! one improvement pass (created, then merged away), or across the two APIs
+//! when the rerouter creates an object that the improver then deletes
+//! (Aksem #74).  Collect all lists from the transaction first, treating
+//! "deleted" as taking precedence over "new", and only compare pointers or
+//! call id() on objects in the deleted lists.
+//!
 struct HyperedgeNewAndDeletedObjectLists
 {
         //! A list of newly created junctions.
@@ -241,7 +248,9 @@ class AVOID_EXPORT HyperedgeRerouter
         //! transaction that rerouted nothing, or before any transaction)
         //! is a programming error: debug builds fail an assertion, and
         //! release builds print a warning to stderr and return empty
-        //! lists.
+        //! lists.  An index that is still in range after a later transaction
+        //! cannot be detected and returns that position's current lists; keep
+        //! indexes only until the next processTransaction() (Aksem #82).
         //!
         //! @param  index  The index of the hyperedge to return junctions for,
         //!                as returned by registerHyperedgeForRerouting()
@@ -252,9 +261,10 @@ class AVOID_EXPORT HyperedgeRerouter
         HyperedgeNewAndDeletedObjectLists newAndDeletedObjectLists(
                 size_t index) const;
 
-        // @brief  The number of hyperedges that are being or have been
-        //         rerouted.
-        // @return The number of rerouted hyperedges.
+        // @brief  The number of hyperedges registered for rerouting in the
+        //         next transaction.
+        // @return The number of pending registrations (0 after the
+        //         transaction has run).
         //
         size_t count(void) const;
 

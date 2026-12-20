@@ -101,3 +101,26 @@ INSTANTIATE_TEST_SUITE_P(CrossingPenaltyOrthogonal, FixedRouteCrossed,
             FixedRouteCase{"OrthogonalExistingCrossingPenalty", ConnType_Orthogonal, true,
                 200}),
         fixedRouteCaseName);
+
+// A fixed route needs at least two points.  A shorter route is a caller
+// error: asserted in debug builds, warned about and ignored in release builds
+// (Aksem #94).
+TEST(FixedRoute, ShortRoutesAreIgnored) {
+    Router router(OrthogonalRouting);
+    ConnRef *conn = new ConnRef(&router, ConnEnd(Point(0, 0)),
+            ConnEnd(Point(100, 0)));
+    PolyLine empty(0);
+    PolyLine one(1);
+    one.ps[0] = Point(50, 50);
+#ifndef NDEBUG
+    EXPECT_DEATH(conn->setFixedRoute(empty), "");
+    EXPECT_DEATH(conn->setFixedRoute(one), "");
+#else
+    conn->setFixedRoute(empty);
+    conn->setFixedRoute(one);
+#endif
+    EXPECT_FALSE(conn->hasFixedRoute());
+    router.processTransaction();
+    EXPECT_TRUE(conn->hasValidRoute());
+    EXPECT_EQ("(0, 0) (100, 0)", routeToString(conn->displayRoute()));
+}

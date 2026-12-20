@@ -39,6 +39,26 @@ if(ADAPTAGRAMS_SANITIZE)
     add_link_options(-fsanitize=address,undefined -fno-sanitize-recover=all)
 endif()
 
+# Run clang-tidy while compiling (optional; requires clang-tidy on PATH).
+# Diagnostics go to the build log and don't fail the build.  CI runs this as
+# a non-blocking job; ADAPTAGRAMS_CLANG_TIDY_CHECKS selects the checks
+# (Aksem #139).
+option(ADAPTAGRAMS_CLANG_TIDY "Run clang-tidy on C++ sources during the build" OFF)
+if(ADAPTAGRAMS_CLANG_TIDY)
+    find_program(CLANG_TIDY_EXE NAMES clang-tidy
+            clang-tidy-23 clang-tidy-22 clang-tidy-21 clang-tidy-20
+            clang-tidy-19 clang-tidy-18 clang-tidy-17 clang-tidy-16)
+    if(NOT CLANG_TIDY_EXE)
+        message(FATAL_ERROR "ADAPTAGRAMS_CLANG_TIDY is ON but clang-tidy was not found")
+    endif()
+    set(ADAPTAGRAMS_CLANG_TIDY_CHECKS
+            "-*,bugprone-*,performance-*,misc-unused-using-decls,clang-analyzer-*"
+            CACHE STRING "Checks passed to clang-tidy --checks")
+    set(CMAKE_CXX_CLANG_TIDY
+            "${CLANG_TIDY_EXE};--quiet;--checks=${ADAPTAGRAMS_CLANG_TIDY_CHECKS}")
+    message(STATUS "Using clang-tidy: ${CLANG_TIDY_EXE}")
+endif()
+
 # Build the libavoid benchmarks in libavoid/benchmarks/, with Google Benchmark
 # (fetched at configure time). Their numbers mean something only in an
 # optimised build without sanitizers: with this option on and no build type
