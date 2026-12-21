@@ -218,6 +218,14 @@ std::vector<Point> Obstacle::possiblePinPoints(unsigned int pinClassId) const
 size_t Obstacle::addConnectionPin(ShapeConnectionPin *pin)
 {
     m_connection_pins.insert(pin);
+    // Connectors attached here can now choose this pin, so reroute them on
+    // the next transaction (Aksem #145).
+    ConnRefList connectors = attachedConnectors();
+    for (ConnRefList::iterator curr = connectors.begin();
+            curr != connectors.end(); ++curr)
+    {
+        (*curr)->makePathInvalid();
+    }
     m_router->modifyConnectionPin(pin);
 
     return m_connection_pins.size();
@@ -226,6 +234,12 @@ size_t Obstacle::addConnectionPin(ShapeConnectionPin *pin)
 void Obstacle::removeConnectionPin(ShapeConnectionPin *pin)
 {
     m_connection_pins.erase(pin);
+    ConnRefList connectors = attachedConnectors();
+    for (ConnRefList::iterator curr = connectors.begin();
+            curr != connectors.end(); ++curr)
+    {
+        (*curr)->makePathInvalid();
+    }
     m_router->modifyConnectionPin(pin);
 }
 

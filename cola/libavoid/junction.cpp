@@ -47,9 +47,26 @@ JunctionRef::JunctionRef(Router *router, Point position, const unsigned int id)
     ShapeConnectionPin *pin = new Avoid::ShapeConnectionPin(this,
             Avoid::CONNECTIONPIN_CENTRE, ConnDirAll);
     pin->setExclusive(false);
+    pin->m_automatic = true;
     m_connection_pins.insert(pin);
 
     m_router->addJunction(this);
+}
+
+
+ShapeConnectionPin *JunctionRef::connectionPin(
+        const unsigned int classId) const
+{
+    for (ShapeConnectionPinSet::const_iterator curr =
+            m_connection_pins.begin();
+            curr != m_connection_pins.end(); ++curr)
+    {
+        if ((*curr)->m_class_id == classId)
+        {
+            return *curr;
+        }
+    }
+    return nullptr;
 }
 
 JunctionRef::~JunctionRef()

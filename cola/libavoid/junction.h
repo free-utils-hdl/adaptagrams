@@ -34,6 +34,7 @@
 
 #include "libavoid/geomtypes.h"
 #include "libavoid/obstacle.h"
+#include "libavoid/connectionpin.h"
 #include "libavoid/dllexport.h"
 
 namespace Avoid {
@@ -183,6 +184,21 @@ class AVOID_EXPORT JunctionRef : public Obstacle
 
         Rectangle makeRectangle(Router *router, const Point& position);
         void preferOrthogonalDimension(const size_t dim);
+
+        //! @brief  Returns a connection pin on this junction for a class.
+        //!
+        //! Junctions start with an automatic, non-exclusive pin in the
+        //! CONNECTIONPIN_CENTRE class visible in all directions.  The
+        //! returned pin can be modified with ShapeConnectionPin methods such
+        //! as setDirections() and setExclusive().  Adding a pin in the
+        //! CONNECTIONPIN_CENTRE class replaces the automatic one.
+        //!
+        //! @param[in]  classId  The pin class to look for, CONNECTIONPIN_CENTRE
+        //!                      by default.
+        //! @return The first pin of that class, or nullptr if there is none.
+        //!
+        ShapeConnectionPin *connectionPin(
+                const unsigned int classId = CONNECTIONPIN_CENTRE) const;
 
     private:
         friend class Router;

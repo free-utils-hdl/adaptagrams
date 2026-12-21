@@ -184,6 +184,7 @@ set(NEW_TEST_CASES
     hyperedgeRerouterRegistrations
     hyperedgeRerouterRoutes
     junctionMerge
+    junctionPins
     moveShapeOntoItself
     indexedAStar
     nudgeSharedPaths

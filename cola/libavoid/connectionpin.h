@@ -90,8 +90,20 @@ static const double ATTACH_POS_MAX_OFFSET = -1;
 //! same classId will choose a different pin.  Pins with a specified direction 
 //! are exclusive by default, those with visibility in all directions are 
 //! non-exclusive by default.  This behaviour can be changed by calling the 
-//! ShapeConnectionPin::setExclusive() method.  Exclusive pins may only have 
+//! ShapeConnectionPin::setExclusive() method.  Exclusive pins may only have
 //! a single connector attached to them.
+//!
+//! For orthogonal connectors, a pin's visibility directions restrict the
+//! sides from which a route can reach the pin.  For polyline connectors, pin
+//! directions are considered when selecting between pins of the same class
+//! (approaching from outside them adds the portDirectionPenalty routing
+//! parameter); they do not force a polyline connector to bend towards a side.
+//!
+//! JunctionRef has a default non-exclusive pin in the CONNECTIONPIN_CENTRE
+//! class visible in all directions.  Additional junction pins can be selected
+//! with ConnEnd(JunctionRef *, classId); adding a pin in CONNECTIONPIN_CENTRE
+//! replaces the default pin.  A junction with any restricted pin directions
+//! is not moved or rewritten by hyperedge improvement.
 //!
 class AVOID_EXPORT ShapeConnectionPin
 {
@@ -178,21 +190,23 @@ class AVOID_EXPORT ShapeConnectionPin
  
         //! @brief Constructs a ShapeConnectionPin on a JunctionRef.
         //!
-        //! Ownership of this ShapeConnectionPin is passed to the parent 
+        //! Ownership of this ShapeConnectionPin is passed to the parent
         //! junction.
         //!
-        //! This will usually be automatically called by the JunctionRef 
-        //! constructor to give the Junction four ShapeConnectionPins, 
-        //! facing up, down, left and right.
+        //! The JunctionRef constructor automatically creates one
+        //! non-exclusive pin in the CONNECTIONPIN_CENTRE class visible in all
+        //! directions.  Additional pins can be added in other classes and
+        //! selected with ConnEnd(JunctionRef *, classId).  Adding a pin in
+        //! CONNECTIONPIN_CENTRE replaces that automatic pin.
         //!
-        //! @param[in]  junction       A pointer to the containing parent 
+        //! @param[in]  junction       A pointer to the containing parent
         //!                            junction's JunctionRef.
-        //! @param[in]  classId        An integer used to mark the class or 
-        //!                            group of this connection point, used 
+        //! @param[in]  classId        An integer used to mark the class or
+        //!                            group of this connection point, used
         //!                            for specifying attachment to ConnEnd.
-        //! @param[in]  visDirs        One or more Avoid::ConnDirFlag options 
-        //!                            specifying the directions that this 
-        //!                            connection point has visibility. 
+        //! @param[in]  visDirs        One or more Avoid::ConnDirFlag options
+        //!                            specifying the directions that this
+        //!                            connection point has visibility.
         //!
         ShapeConnectionPin(JunctionRef *junction, const unsigned int classId,
                 const ConnDirFlags visDirs = ConnDirNone);
@@ -224,7 +238,21 @@ class AVOID_EXPORT ShapeConnectionPin
         //! @return The visibility directions for this connection pin.
         //!
         ConnDirFlags directions(void) const;
-        
+
+        //! @brief  Changes the directions in which this connection pin has
+        //!         visibility.
+        //!
+        //! Connectors attached to the containing shape or junction are
+        //! rerouted on the next Router::processTransaction() call.  A
+        //! directional pin defaults to exclusive; use setExclusive(false)
+        //! to let several connectors share it.
+        //!
+        //! @param[in]  visDirs  One or more Avoid::ConnDirFlag options
+        //!                      specifying the directions that this
+        //!                      connection point has visibility.
+        //!
+        void setDirections(const ConnDirFlags visDirs);
+
         //! @brief  Sets whether the pin is exclusive, i.e., only one connector
         //!         can attach to it.  This defaults to true for connection 
         //!         pins with visibility in a specific directions and false for
@@ -280,6 +308,9 @@ class AVOID_EXPORT ShapeConnectionPin
         std::set<ConnEnd *> m_connend_users;
         VertInf *m_vertex;
         bool m_using_proportional_offsets;
+        // The default CONNECTIONPIN_CENTRE pin created by JunctionRef.  An
+        // explicitly constructed pin of that class replaces it (Aksem #145).
+        bool m_automatic;
 };
 
 class CmpConnPinPtr
