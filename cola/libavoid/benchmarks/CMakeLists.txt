@@ -76,6 +76,7 @@ FetchContent_MakeAvailable(googlebenchmark)
 
 add_executable(libavoid_benchmarks
     bench.cpp
+    comb.cpp
     fanIn.cpp
     grid.cpp
     hyperedges.cpp
