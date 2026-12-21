@@ -192,6 +192,7 @@ set(NEW_TEST_CASES
     nudgeSharedPaths
     polygonConstAccess
     routingCancellation
+    rubberBandEdits
     rubberBandRouting
     searchState
     splitAtSegment

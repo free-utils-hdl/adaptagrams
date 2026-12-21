@@ -81,10 +81,8 @@ TEST(RubberBandRouting, RouteFollowsDraggedDestination) {
         { Point(450, 200), { {0, 200}, {100, 300}, {400, 300}, {450, 200} } },
         { Point(650, 50), { {0, 200}, {100, 300}, {600, 300}, {650, 50} } },
         { Point(650, -50), { {0, 200}, {100, 300}, {600, 300}, {650, -50} } },
-        { Point(450, 40), { {0, 200}, {100, 300}, {600, 300}, {600, 0},
-                            {500, 0}, {450, 40} } },
-        { Point(250, 40), { {0, 200}, {100, 300}, {600, 300}, {600, 0},
-                            {300, 0}, {250, 40} } },
+        { Point(450, 40), { {0, 200}, {100, 300}, {500, 300}, {450, 40} } },
+        { Point(250, 40), { {0, 200}, {100, 300}, {300, 300}, {250, 40} } },
     };
 
     for (size_t i = 0; i < steps.size(); ++i) {
@@ -159,10 +157,10 @@ INSTANTIATE_TEST_SUITE_P(Destination, RubberBandRoutingShapeDeleted,
 // must go around a shape: without it the route would run through one.
 //
 // Reproduces https://github.com/Aksem/adaptagrams/issues/83 at the last drag:
-// the route keeps the bend at (600, 0), the top right corner of the last
-// shape, and goes straight back down, (0, 200) (100, 300) (600, 300) (600, 0)
-// (650, 250). Disabled until it is fixed.
-TEST(RubberBandRouting, DISABLED_RouteKeepsOnlyBendsAShapeNeeds) {
+// the route used to keep the bend at (600, 0), the top right corner of the
+// last shape, and go straight back down, (0, 200) (100, 300) (600, 300)
+// (600, 0) (650, 250).  Rubber-band routes now drop bends no shape needs.
+TEST(RubberBandRouting, RouteKeepsOnlyBendsAShapeNeeds) {
     Router router(PolyLineRouting);
     router.RubberBandRouting = true;
     std::vector<Box> boxes;
@@ -194,10 +192,11 @@ TEST(RubberBandRouting, DISABLED_RouteKeepsOnlyBendsAShapeNeeds) {
 // (320, 210) and the shape moves 1000 down, out of the way: nothing then
 // lies between the ends, and the route must be the straight line.
 //
-// Reproduces https://github.com/Aksem/adaptagrams/issues/83: the route still
-// goes around the shape at its new position, (0, 200) (100, 1300) (200, 1300)
-// (320, 210). Disabled until it is fixed.
-TEST(RubberBandRouting, DISABLED_RouteIsStraightWhenNothingIsInTheWay) {
+// Reproduces https://github.com/Aksem/adaptagrams/issues/83: the route used
+// to go around the shape at its new position, (0, 200) (100, 1300) (200, 1300)
+// (320, 210), because rubber-band routing reused the old route prefix after
+// the shape moved.  A moved route vertex invalidates the prefix.
+TEST(RubberBandRouting, RouteIsStraightWhenNothingIsInTheWay) {
     Router router(PolyLineRouting);
     router.RubberBandRouting = true;
     Rectangle wall(Point(100, 0), Point(200, 300));

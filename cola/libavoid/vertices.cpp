@@ -772,6 +772,27 @@ VertInf *VertInfList::getVertexByID(const VertID& id)
 }
 
 
+// Finds the vertex that a stored route point came from.  Connection pins of
+// one shape currently share a VertID, so getVertexByID() would return the
+// first pin regardless of which one the route used.  Route points keep the
+// pin's coordinates, which disambiguates them; if a shape or endpoint has
+// moved, no vertex matches and the caller must not reuse the old route
+// (Aksem #96).
+VertInf *VertInfList::getVertexForRoutePoint(const Point& p)
+{
+    const VertID searchID(p.id, p.vn);
+    for (VertInf *curr = connsBegin(); curr != end();
+            curr = curr->lstNext)
+    {
+        if ((curr->id == searchID) && (curr->point == p))
+        {
+            return curr;
+        }
+    }
+    return nullptr;
+}
+
+
 VertInf *VertInfList::getVertexByPos(const Point& p)
 {
     VertInf *last = end();
