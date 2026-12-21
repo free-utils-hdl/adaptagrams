@@ -23,21 +23,24 @@ class NudgingRoutePairs : public ::testing::TestWithParam<SharedSegment> {};
 // with one end segment of `longRoute`, which comes from the right and turns
 // up along x = 120. The rest of `longRoute` stays far below and right of
 // `other`. Nudging must move `other` to the left of the shared segment, where
-// it doesn't cross `longRoute`: moved right, it would cross it twice.
+// it doesn't cross `longRoute`: moved right, it would cross `longRoute`.
+// The shape's left side lies at x = 120 so that the router reaches the shared
+// channel through the shape's corner with upstream's dummyOrthogID sweep
+// vertices (Aksem #38).
 TEST_P(NudgingRoutePairs, ChannelSharedWithAnEndSegment) {
     Router *router = new Router(OrthogonalRouting);
     router->setRoutingParameter(segmentPenalty, 10);
     router->setRoutingParameter(idealNudgingDistance, 4);
 
-    Rectangle rect(Point(200, 70), Point(240, 130));
+    Rectangle rect(Point(120, 70), Point(180, 130));
     new ShapeRef(router, rect);
-    ConnRef *other = new ConnRef(router, ConnEnd(Point(110, 170), ConnDirRight),
-            ConnEnd(Point(90, 50), ConnDirAll));
     const ConnEnd farEnd(Point(280, 220), ConnDirAll);
     const ConnEnd channelEnd(Point(120, 70), ConnDirUp | ConnDirDown);
     ConnRef *longRoute = (GetParam() == SharedSegment::Last) ?
             new ConnRef(router, farEnd, channelEnd) :
             new ConnRef(router, channelEnd, farEnd);
+    ConnRef *other = new ConnRef(router, ConnEnd(Point(110, 170), ConnDirRight),
+            ConnEnd(Point(90, 50), ConnDirAll));
     router->processTransaction();
     const std::string name =
             (GetParam() == SharedSegment::Last) ? "Last" : "First";
@@ -56,6 +59,9 @@ TEST_P(NudgingRoutePairs, ChannelSharedWithAnEndSegment) {
     EXPECT_EQ(channelStart, Point(120, 220));
     EXPECT_EQ(channelFinish, Point(120, 70));
 
+    std::vector<Point> expectedOther = { { 110, 170 }, { 116, 170 },
+            { 116, 50 }, { 90, 50 } };
+    EXPECT_THAT(other, IsEqualToRoute(expectedOther));
     EXPECT_EQ(properCrossings({other, longRoute}), 0)
             << "other: " << routeToString(other->displayRoute())
             << "\nlong route: " << routeToString(longPath);

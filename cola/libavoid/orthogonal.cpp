@@ -606,7 +606,16 @@ struct PosVertInf
         {
             return vert->id < rhs.vert->id;
         }
-        return dirs < rhs.dirs;
+        if (dirs != rhs.dirs)
+        {
+            return dirs < rhs.dirs;
+        }
+        // Two connection pins on one shape at the same position share the
+        // same VertID and can have the same visibility directions.  Tie-break
+        // by the vertex's unique id so the sweep keeps both instead of
+        // treating them as equal and dropping the second (Aksem #107).  The
+        // dummy case above deliberately stays equal.
+        return vert->uniqueId < rhs.vert->uniqueId;
     }
 
     double pos;
@@ -777,11 +786,7 @@ public:
         }
         if (!found)
         {
-            VertID vertId = dummyOrthogID;
-            if (shapeSide) {
-                vertId = dummyOrthogShapeID;
-            }
-            found = new VertInf(router, vertId, Point(posX, pos));
+            found = new VertInf(router, dummyOrthogID, Point(posX, pos));
             vertInfs.insert(found);
         }
         return found;
@@ -1239,11 +1244,10 @@ class SegmentListWrapper
             // per line and needs a flat list kept in step with it for list()
             // and sort().
             //
-            // The scan runs forward from the line's first segment because
-            // the last overlapping segment in list order survives a merge,
-            // and it keeps its shapeSide, which decides the IDs of vertices
-            // created on the line later, and so the routes (see the tests in
-            // visibilityGraphMerges.cpp).
+            // The scan runs forward from the line's first segment, merging
+            // each overlapping segment into the one that survives (the last
+            // such segment in list order).  The merged segment spans their
+            // union and holds all their vertices (see visibilityGraphMerges.cpp).
             //
             // If a segment were inserted after a line of greater position,
             // the assertion fails in debug builds. In release builds it
@@ -2693,7 +2697,7 @@ class PotentialSegmentConstraint
 
 
 void recordUnsatisfiedRanges(const Variables& vs,
-        std::list<UnsatisfiedRange>& unsatisfiedRanges)
+        std::list<UnsatisfiedRange>& unsatisfiedRanges, bool *anyMoved)
 {
     for (size_t i = 0; i < vs.size(); ++i)
     {
@@ -2704,6 +2708,10 @@ void recordUnsatisfiedRanges(const Variables& vs,
             if (fabs(vs[i]->finalPosition -
                     vs[i]->desiredPosition) > 0.0001)
             {
+                if (anyMoved)
+                {
+                    *anyMoved = true;
+                }
                 // We record ranges of unsatisfied variables based on
                 // the channel edges.
                 if (vs[i]->id == channelLeftID)
@@ -2714,14 +2722,15 @@ void recordUnsatisfiedRanges(const Variables& vs,
                     // need not be followed by a right side: the
                     // next variable can be the next segment's, or
                     // there is none after the last segment's
-                    // channel. Only a left side followed by its
-                    // right side starts a range; a moved side that
-                    // starts none records nothing.
+                    // channel. When there is a next variable, start a
+                    // range over it: it covers the gap constraint to the
+                    // next segment, which is what has to shrink when a
+                    // lone channel side is moved (Aksem #39). Only a side
+                    // last in vs has no next variable and records nothing.
                     if ((unsatisfiedRanges.empty() ||
                             (unsatisfiedRanges.back().first !=
                             unsatisfiedRanges.back().second)) &&
-                            (i + 1 < vs.size()) &&
-                            (vs[i + 1]->id == channelRightID))
+                            (i + 1 < vs.size()))
                     {
                         // There are no existing unsatisfied ranges,
                         // or there are but they are a valid range
@@ -3247,17 +3256,16 @@ void ImproveOrthogonalRoutes::nudgeOrthogonalRoutes(size_t dimension,
             f.solve();
 
             // Record the ranges of variables whose constraints the
-            // solution doesn't satisfy. Any range makes the problem
-            // unsatisfied: when unifying, a constraint just added is
-            // rolled back; when nudging, the separations within the
-            // ranges are reduced and the problem is solved again. A
-            // moved channel side that starts no range (see nudging.h)
-            // records nothing, so if nothing else moved, the solution
-            // is accepted although the side moved.
-            recordUnsatisfiedRanges(vs, unsatisfiedRanges);
+            // solution doesn't satisfy.  A variable left away from its
+            // desired position makes the problem unsatisfied even when its
+            // channel side starts no range (see nudging.h), as upstream does:
+            // accepting such a solution kept a crowded channel at full
+            // separation and stacked segments onto one line (Aksem #39).
+            bool anyMoved = false;
+            recordUnsatisfiedRanges(vs, unsatisfiedRanges, &anyMoved);
 
             // Determine if the problem was satisfied.
-            satisfied = unsatisfiedRanges.empty();
+            satisfied = !anyMoved;
 
 #ifdef NUDGE_DEBUG
             if (!satisfied)
@@ -3343,7 +3351,12 @@ void ImproveOrthogonalRoutes::nudgeOrthogonalRoutes(size_t dimension,
                             it != unsatisfiedRanges.end(); ++it)
                     {
                         COLA_ASSERT(vs[it->first]->id != freeSegmentID);
-                        COLA_ASSERT(vs[it->second]->id != freeSegmentID);
+                        // A range started by a left channel side with no right
+                        // bound ends at the next segment's variable (free), so
+                        // that its gap constraint to that segment is reduced
+                        // (Aksem #39).
+                        COLA_ASSERT((vs[it->second]->id != freeSegmentID) ||
+                                (vs[it->first]->id == channelLeftID));
                     }
 #endif
 #ifdef NUDGE_DEBUG
@@ -3356,6 +3369,14 @@ void ImproveOrthogonalRoutes::nudgeOrthogonalRoutes(size_t dimension,
                     }
                     fprintf(stderr, "unsatisfied, trying %g\n", sepDist);
 #endif
+                    if (unsatisfiedRanges.empty())
+                    {
+                        // A moved channel side that starts no range (see
+                        // nudging.h): there is no gap constraint to relax, so
+                        // keep the old segment positions rather than letting
+                        // the solver clamp them onto one line.
+                        break;
+                    }
                     // And rewrite all the gap constraints to have the new
                     // reduced separation distance.
                     bool withinUnsatisfiedGroup = false;
@@ -3390,6 +3411,12 @@ void ImproveOrthogonalRoutes::nudgeOrthogonalRoutes(size_t dimension,
                             }
                         }
                     }
+                    // A range can end at a variable that no constraint has on
+                    // its right, so the loop above may not reach a constraint
+                    // that removes it.  Ranges are recomputed after the next
+                    // solve, so don't keep a stale range and refuse every
+                    // later solution (Aksem #121).
+                    unsatisfiedRanges.clear();
                 }
             }
         }

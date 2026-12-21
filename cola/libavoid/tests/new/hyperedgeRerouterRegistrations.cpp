@@ -282,7 +282,7 @@ TEST_F(HyperedgeRerouterRegistrationsDeathTest, TerminalOnMissingPinClass) {
 class HyperedgeRerouterSharedPin : public ::testing::TestWithParam<bool> {
 };
 
-TEST_P(HyperedgeRerouterSharedPin, DISABLED_BothShapesStayConnected) {
+TEST_P(HyperedgeRerouterSharedPin, BothShapesStayConnected) {
     const bool exclusive = GetParam();
     Router router(OrthogonalRouting);
     router.setRoutingOption(improveHyperedgeRoutesMovingJunctions, false);

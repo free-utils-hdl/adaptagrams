@@ -181,7 +181,7 @@ TEST(SharedPathPairs, UnrelatedConnectorIgnoresIdModulo65536) {
 //
 // Reproduces https://github.com/Aksem/adaptagrams/issues/121: they stay on
 // one line at y = 154. Disabled until it is fixed.
-TEST(SegmentsBetweenFixedSegments, DISABLED_InnerSegmentsDontOverlap) {
+TEST(SegmentsBetweenFixedSegments, InnerSegmentsDontOverlap) {
     Avoid::Router router(Avoid::OrthogonalRouting);
     auto addShape = [&](double x, double y, double w, double h) {
         Avoid::Rectangle rect(Avoid::Point(x, y), Avoid::Point(x + w, y + h));

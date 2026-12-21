@@ -245,7 +245,7 @@ TEST(HasValidRouteAfterAbort, FalseForAConnectorWithoutARoute) {
 // `origTerminals.size() == 1` in MinimumTerminalSpanningTree, and Release
 // builds crash. Disabled until it is fixed.
 TEST(HasValidRouteHyperedgeRerouting,
-        DISABLED_FalseForConnectorsToUnreachablePins) {
+        FalseForConnectorsToUnreachablePins) {
     Router router(OrthogonalRouting);
     router.setRoutingParameter(shapeBufferDistance, 16);
     auto addShape = [&](Point topLeft, Point bottomRight) {
@@ -304,7 +304,7 @@ TEST(HasValidRouteHyperedgeRerouting,
 // connectors the improver creates report hasValidRoute() false until the next
 // transaction. Disabled until it is fixed.
 TEST(HasValidRouteHyperedgeImprovement,
-        DISABLED_TrueForConnectorsImprovementCreates) {
+        TrueForConnectorsImprovementCreates) {
     Router router(OrthogonalRouting);
     router.setRoutingOption(
             improveHyperedgeRoutesMovingAddingAndDeletingJunctions, true);
@@ -347,7 +347,7 @@ TEST(HasValidRouteHyperedgeImprovement,
 // transaction routes them again, the new connectors have an empty route(),
 // report needsRepaint() false, and report no crossing. Disabled until it is
 // fixed.
-TEST(HyperedgeRerouterRouteState, DISABLED_NewConnectorsReportTheirRoute) {
+TEST(HyperedgeRerouterRouteState, NewConnectorsReportTheirRoute) {
     Router router(OrthogonalRouting);
     auto addShape = [&](double x, double y, double size) {
         Rectangle rect(Point(x, y), Point(x + size, y + size));

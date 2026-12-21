@@ -23,8 +23,10 @@
 */
 
 #include <algorithm>
+#include <set>
 #include <sstream>
 #include <iomanip>
+#include <vector>
 
 #include "libavoid/router.h"
 #include "libavoid/shape.h"
@@ -37,6 +39,54 @@
 #include "libavoid/debug.h"
 
 namespace Avoid {
+
+// Frees a hyperedge tree that may contain cycles.  The regular recursive
+// deleteEdgesExcept() assumes a tree and would recurse forever around a cycle
+// (Aksem #50), so collect the nodes and edges first with a visited set, then
+// delete each exactly once.
+static void deleteHyperedgeTree(HyperedgeTreeNode *root)
+{
+    std::set<HyperedgeTreeNode *> nodes;
+    std::set<HyperedgeTreeEdge *> edges;
+    std::vector<HyperedgeTreeNode *> pending;
+    pending.push_back(root);
+    while (!pending.empty())
+    {
+        HyperedgeTreeNode *node = pending.back();
+        pending.pop_back();
+        if (!nodes.insert(node).second)
+        {
+            continue;
+        }
+        for (std::list<HyperedgeTreeEdge *>::iterator curr =
+                node->edges.begin(); curr != node->edges.end(); ++curr)
+        {
+            HyperedgeTreeEdge *edge = *curr;
+            if (edges.insert(edge).second)
+            {
+                if (edge->ends.first)
+                {
+                    pending.push_back(edge->ends.first);
+                }
+                if (edge->ends.second)
+                {
+                    pending.push_back(edge->ends.second);
+                }
+            }
+        }
+    }
+    for (std::set<HyperedgeTreeEdge *>::iterator curr = edges.begin();
+            curr != edges.end(); ++curr)
+    {
+        delete *curr;
+    }
+    for (std::set<HyperedgeTreeNode *>::iterator curr = nodes.begin();
+            curr != nodes.end(); ++curr)
+    {
+        (*curr)->edges.clear();
+        delete *curr;
+    }
+}
 
 class HyperedgeShiftSegment : public ShiftSegment
 {
@@ -793,6 +843,16 @@ void HyperedgeImprover::execute(bool canMakeMajorChanges)
     while (connRefIt != m_router->connRefs.end())
     {
         ConnRef *connRef = *connRefIt;
+
+        // A one-point route has no edges to add.  Skipping it before the
+        // junction/endpoint nodes are allocated avoids leaving the node for
+        // its non-junction end unlinked and leaked (Aksem #50).
+        if (connRef->displayRoute().size() < 2)
+        {
+            ++connRefIt;
+            continue;
+        }
+
         JunctionRef *jFront = nullptr;
         JunctionRef *jBack = nullptr;
 
@@ -808,6 +868,16 @@ void HyperedgeImprover::execute(bool canMakeMajorChanges)
 
         if ( ! jFront && ! jBack )
         {
+            ++connRefIt;
+            continue;
+        }
+
+        if (jFront && (jFront == jBack))
+        {
+            // A connector whose two ends are on the same junction is a
+            // self-loop.  It cannot be improved and building a tree for it
+            // would overwrite its junction's node with a second one and leak
+            // the tree when the cyclic root is skipped (Aksem #50, #78).
             ++connRefIt;
             continue;
         }
@@ -993,6 +1063,14 @@ void HyperedgeImprover::execute(bool canMakeMajorChanges)
     // connector routes.
     writeHyperedgeSegmentsBackToConnPaths();
 
+    // The improver created these connectors with routes written directly into
+    // their display routes; they still have a valid route (Aksem #67).
+    for (ConnRefList::iterator curr = m_new_connectors.begin();
+            curr != m_new_connectors.end(); ++curr)
+    {
+        (*curr)->m_has_valid_route = true;
+    }
+
     // Free HyperedgeTree structure.
     for (JunctionSet::iterator curr = m_hyperedge_tree_roots.begin();
             curr != m_hyperedge_tree_roots.end(); ++curr)
@@ -1001,6 +1079,19 @@ void HyperedgeImprover::execute(bool canMakeMajorChanges)
 
         node->deleteEdgesExcept(nullptr);
         delete node;
+    }
+    // Cyclic hyperedges were removed from the roots above and skipped, but
+    // their nodes and edges still exist (Aksem #50).  Free them with a
+    // cycle-safe traversal.
+    for (JunctionRefList::iterator curr = cyclicHyperedgeTreeRoots.begin();
+            curr != cyclicHyperedgeTreeRoots.end(); ++curr)
+    {
+        JunctionHyperedgeTreeNodeMap::iterator nodeIt =
+                m_hyperedge_tree_junctions.find(*curr);
+        if (nodeIt != m_hyperedge_tree_junctions.end())
+        {
+            deleteHyperedgeTree(nodeIt->second);
+        }
     }
 
     // Tell the router that we are deleting the objects used for the

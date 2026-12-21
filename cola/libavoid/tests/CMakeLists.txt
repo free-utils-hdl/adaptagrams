@@ -177,18 +177,21 @@ set(NEW_TEST_CASES
     hasValidRoute
     hyperedgeObjectLists
     hyperedgeRerouterRegistrations
+    hyperedgeRerouterRoutes
     junctionMerge
     moveShapeOntoItself
     indexedAStar
     nudgeSharedPaths
     polygonConstAccess
     routingCancellation
+    rubberBandRouting
     searchState
     threads
     transformConnectionPins
     visibilityGraphMerges
     vpsc
     weightedAStar
+    orthogonal/coincidentPins
     orthogonal/hierarchical
     orthogonal/nudging
     orthogonal/nudgingRoutePairs

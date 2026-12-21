@@ -87,6 +87,9 @@ class AVOID_EXPORT MinimumTerminalSpanningTree
         
         void setDebuggingOutput(FILE *fp, unsigned int counter);
         HyperedgeTreeNode *rootJunction(void) const;
+        // True when the spanning tree joined every terminal (and every
+        // terminal is reachable from the others).
+        bool joinedAllTerminals(void) const;
 
     private:
         void buildHyperedgeTreeToRoot(VertInf *curr, 

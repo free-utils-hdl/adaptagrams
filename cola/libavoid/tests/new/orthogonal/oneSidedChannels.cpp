@@ -118,7 +118,7 @@ TEST_F(OneSidedChannels, LeftSideWithoutRightSide) {
 // Reproduces https://github.com/Aksem/adaptagrams/issues/39: the
 // horizontals of all three connectors stay on one line at y = 644. Disabled
 // until it is fixed.
-TEST_F(OneSidedChannels, DISABLED_InnerSegmentsDontOverlap) {
+TEST_F(OneSidedChannels, InnerSegmentsDontOverlap) {
     buildLeftSideWithoutRightSide();
     router->outputDiagramSVG(IMAGE_OUTPUT_PATH "output/OneSidedChannels_InnerSegmentsDontOverlap");
     EXPECT_EQ(innerSegmentOverlaps(conns), "");
