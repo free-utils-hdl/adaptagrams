@@ -99,6 +99,11 @@ static const double ATTACH_POS_MAX_OFFSET = -1;
 //! (approaching from outside them adds the portDirectionPenalty routing
 //! parameter); they do not force a polyline connector to bend towards a side.
 //!
+//! A pin that no connector uses does not block an unrelated orthogonal
+//! connector passing the shape: the route can travel straight through the
+//! pin's position along the shape boundary, but cannot turn there (Aksem
+//! #80).  This holds regardless of the pin's visibility directions.
+//!
 //! JunctionRef has a default non-exclusive pin in the CONNECTIONPIN_CENTRE
 //! class visible in all directions.  Additional junction pins can be selected
 //! with ConnEnd(JunctionRef *, classId); adding a pin in CONNECTIONPIN_CENTRE

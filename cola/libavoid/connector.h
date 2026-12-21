@@ -375,8 +375,14 @@ class AVOID_EXPORT ConnRef
         //!
         //! libavoid will no longer calculate object-avoiding paths for this
         //! connector but instead just return the specified route.  The path
-        //! of this connector will still be considered for the purpose of 
+        //! of this connector will still be considered for the purpose of
         //! nudging and routing other non-fixed connectors.
+        //!
+        //! For an orthogonal connector the route may contain diagonal
+        //! segments.  They are kept as given and are not shifted by nudging,
+        //! though crossing detection can split them where another route
+        //! meets them; a split point on a diagonal segment gets no nudging
+        //! direction (Aksem #73).
         //!
         //! @note  This will reset the endpoints of the connector to the two
         //!        ends of the given route, which may cause it to become 

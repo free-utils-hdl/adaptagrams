@@ -204,6 +204,7 @@ set(NEW_TEST_CASES
     weightedAStar
     orthogonal/coincidentPins
     orthogonal/collinearFixedSegments
+    orthogonal/diagonalFixedRoutes
     orthogonal/hierarchical
     orthogonal/lastStepPenalties
     orthogonal/nudging
@@ -211,6 +212,7 @@ set(NEW_TEST_CASES
     orthogonal/nudgingRoutePairs
     orthogonal/oneSidedChannels
     orthogonal/pinChoiceCrossings
+    orthogonal/shapesWithPins
     orthogonal/unsatisfiedRanges
 )
 
