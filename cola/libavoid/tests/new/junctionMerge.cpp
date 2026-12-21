@@ -48,7 +48,7 @@ TEST(JunctionMerge, TwoConnectorsBecomeOne) {
 // with AddressSanitizer: the merge deletes the connector and then reads one of
 // its ConnEnds (heap-use-after-free). Other builds report nothing. Disabled
 // until it is fixed.
-TEST(JunctionMerge, DISABLED_ConnectorWithBothEndsOnTheJunction) {
+TEST(JunctionMerge, ConnectorWithBothEndsOnTheJunction) {
     Router router(OrthogonalRouting);
     JunctionRef *junction = new JunctionRef(&router, Point(100, 50));
     new ConnRef(&router, ConnEnd(junction), ConnEnd(junction));

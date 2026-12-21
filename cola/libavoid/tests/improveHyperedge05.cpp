@@ -127,7 +127,8 @@ void test()
 	router0->processTransaction();
 	
 	outputDiagram(router0);
-	return;	
+	delete router0;
+	return;
 /*
         // INCORRECT
 	newanddeletedobjects_0 = router0->newAndDeletedObjectListsFromHyperedgeImprovement();

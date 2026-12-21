@@ -533,6 +533,23 @@ void HyperedgeRerouter::performRerouting(void)
         // Slightly slower, better quality results.
         mtst.constructInterleaved();
 
+        if (!mtst.joinedAllTerminals())
+        {
+            // Some terminal could not be reached (for example a pin hidden
+            // behind an obstacle or blocked by its visibility directions).
+            // Don't use the partial tree: keep the existing objects and
+            // report no new or deleted ones, like an invalid hyperedge (#92).
+            for (ConnRefList::iterator curr =
+                    m_deleted_connectors_vector[i].begin();
+                    curr != m_deleted_connectors_vector[i].end(); ++curr)
+            {
+                (*curr)->assignConnectionPinVisibility(false);
+            }
+            m_deleted_connectors_vector[i].clear();
+            m_deleted_junctions_vector[i].clear();
+            continue;
+        }
+
         HyperedgeTreeNode *treeRoot = mtst.rootJunction();
         COLA_ASSERT(treeRoot);
         
@@ -551,6 +568,23 @@ void HyperedgeRerouter::performRerouting(void)
         for (size_t pass = 0; pass < 2; ++pass)
         {
             treeRoot->writeEdgesToConns(nullptr, pass);
+        }
+
+        // The tree joined every terminal and the routes have been written
+        // back, so the new connectors report a valid route (#51).
+        for (ConnRefList::iterator curr =
+                m_new_connectors_vector[i].begin();
+                curr != m_new_connectors_vector[i].end(); ++curr)
+        {
+            ConnRef *conn = *curr;
+            conn->m_has_valid_route = true;
+            // Keep the normal route state that later router stages and
+            // clients read (Aksem #66): route() is the raw route, the route
+            // length is computed from it, and the new connector needs a
+            // repaint.  hasCrossingObstacles() checks m_route.
+            conn->m_route = conn->m_display_route;
+            conn->calcRouteDist();
+            conn->m_needs_repaint = true;
         }
 
         // Tell the router that we are deleting the objects used for the

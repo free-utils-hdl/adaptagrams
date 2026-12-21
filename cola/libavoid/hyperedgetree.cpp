@@ -534,8 +534,12 @@ void HyperedgeTreeEdge::writeEdgesToConns(HyperedgeTreeNode *ignored,
                     // two leading to the centre dummy pin used for connection 
                     // pin routing.  If so, remove these points from the
                     // resulting route.
-                    conn->m_display_route.ps.pop_back();
-                    if (prevNode->point == nextNode->point)
+                    if (conn->m_display_route.ps.size() > 1)
+                    {
+                        conn->m_display_route.ps.pop_back();
+                    }
+                    if (prevNode->point == nextNode->point &&
+                            conn->m_display_route.ps.size() > 1)
                     {
                         // Duplicated dummy point.  Remove second one.
                         conn->m_display_route.ps.pop_back();
@@ -559,6 +563,16 @@ void HyperedgeTreeEdge::writeEdgesToConns(HyperedgeTreeNode *ignored,
                 // Reverse the written connector route.
                 std::reverse(conn->m_display_route.ps.begin(),
                         conn->m_display_route.ps.end());
+            }
+            // A zero-length connector (for example a junction placed on a
+            // terminal pin) still needs a route of two points for the rest of
+            // the router, which assumes a route has at least two points
+            // (Aksem #51).  Repeat its point.
+            while (conn->m_display_route.ps.size() < 2)
+            {
+                conn->m_display_route.ps.push_back(
+                        conn->m_display_route.ps.empty() ?
+                        prevNode->point : conn->m_display_route.ps.front());
             }
         }
 

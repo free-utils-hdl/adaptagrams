@@ -213,18 +213,28 @@ ConnRef *JunctionRef::removeJunctionAndMergeConnectors(void)
     }
 
     // The second conn will be the one we will delete.
+    ConnRef *conn1 = connEnd1->m_conn_ref;
     ConnRef *conn2 = connEnd2->m_conn_ref;
+    if (conn1 == conn2)
+    {
+        // Both ConnEnds are the two ends of one connector; there are not two
+        // connectors to merge.  Remove the junction and that connector rather
+        // than reading a ConnEnd after deleting it (Aksem #78).
+        m_router->deleteConnector(conn1);
+        m_router->deleteJunction(this);
+        return nullptr;
+    }
     // Determine its endpoint that is not attached to the junction.
-    ConnEnd *connEnd2Other = (conn2->m_src_connend == connEnd2) ? 
+    ConnEnd *connEnd2Other = (conn2->m_src_connend == connEnd2) ?
             conn2->m_dst_connend : conn2->m_src_connend;
     if (connEnd2Other == nullptr)
     {
         // If it doesn't have a valid other endpoint, then ignore.
         return nullptr;
     }
-    // Modify the first connector's junction endpoint to connect to the 
+    // Modify the first connector's junction endpoint to connect to the
     // other end of the second connector.
-    m_router->modifyConnector(connEnd1->m_conn_ref,
+    m_router->modifyConnector(conn1,
             connEnd1->endpointType(), *connEnd2Other);
 
     // Delete the second connector.
@@ -234,7 +244,7 @@ ConnRef *JunctionRef::removeJunctionAndMergeConnectors(void)
     m_router->deleteJunction(this);
 
     // Return the first (i.e. merged) connector.
-    return connEnd1->m_conn_ref;
+    return conn1;
 }
 
 

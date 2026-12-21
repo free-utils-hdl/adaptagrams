@@ -92,10 +92,11 @@ TEST_F(UnsatisfiedRanges, LeftSideFollowedByRightSideStartsRange) {
 }
 
 // A moved left side whose channel has no right side, followed by the next
-// segment's variable, starts no range.
-TEST_F(UnsatisfiedRanges, LeftSideFollowedBySegmentStartsNoRange) {
-    EXPECT_EQ(record({seg, movedLeft, seg, left, right}), Ranges());
-    EXPECT_EQ(record({seg, movedLeft, fixedSeg}), Ranges());
+// segment's variable, starts a range over the two: the gap constraint to the
+// next segment has to shrink when the lone side moves.
+TEST_F(UnsatisfiedRanges, LeftSideFollowedBySegmentStartsRange) {
+    EXPECT_EQ(record({seg, movedLeft, seg, left, right}), rangesOf({{1, 2}}));
+    EXPECT_EQ(record({seg, movedLeft, fixedSeg}), rangesOf({{1, 2}}));
 }
 
 // A moved left side whose channel has no right side, last in the variables,

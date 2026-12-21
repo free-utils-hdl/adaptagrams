@@ -88,16 +88,27 @@ MinimumTerminalSpanningTree::MinimumTerminalSpanningTree(Router *router,
 
 MinimumTerminalSpanningTree::~MinimumTerminalSpanningTree()
 {
-    // Free the temporary hyperedge tree representation.
-    m_rootJunction->deleteEdgesExcept(nullptr);
-    delete m_rootJunction;
-    m_rootJunction = nullptr;
+    // Free the temporary hyperedge tree representation.  If the terminals
+    // could not all be joined, no junction (and so no root node) may have
+    // been created (Aksem #92).
+    if (m_rootJunction)
+    {
+        m_rootJunction->deleteEdgesExcept(nullptr);
+        delete m_rootJunction;
+        m_rootJunction = nullptr;
+    }
 }
 
 
 HyperedgeTreeNode *MinimumTerminalSpanningTree::rootJunction(void) const
 {
     return m_rootJunction;
+}
+
+
+bool MinimumTerminalSpanningTree::joinedAllTerminals(void) const
+{
+    return origTerminals.size() == 1;
 }
 
 
@@ -823,7 +834,9 @@ void MinimumTerminalSpanningTree::constructInterleaved(void)
             }
         }
     }
-    COLA_ASSERT(origTerminals.size() == 1);
+    // Not every terminal could be reached: some pin may be invisible or
+    // blocked.  The caller checks joinedAllTerminals() and does not use the
+    // partial tree (Aksem #81, #92).
     TIMER_STOP(router);
 
     // Clear what the tree set on the router's vertices, which outlive it
@@ -1058,8 +1071,34 @@ void MinimumTerminalSpanningTree::commitToBridgingEdge(EdgeInf *e)
     }
 #endif
 
-    buildHyperedgeTreeToRoot(vert1->pathNext, node1, vert1, true);
-    buildHyperedgeTreeToRoot(vert2->pathNext, node2, vert2, true);
+    // A bridging edge can end directly at a terminal (pathNext is null), for
+    // example two connectors whose dummy pin helpers reach the same shape pin
+    // vertex (Aksem #93).  In that case node1/node2 already is the terminal
+    // leaf, so mark it instead of asserting on a null path.
+    if (vert1->pathNext)
+    {
+        buildHyperedgeTreeToRoot(vert1->pathNext, node1, vert1, true);
+    }
+    else if (node1 && !node1->junction)
+    {
+        node1->finalVertex = vert1;
+        if (vert1->id.isDummyPinHelper())
+        {
+            node1->isPinDummyEndpoint = true;
+        }
+    }
+    if (vert2->pathNext)
+    {
+        buildHyperedgeTreeToRoot(vert2->pathNext, node2, vert2, true);
+    }
+    else if (node2 && !node2->junction)
+    {
+        node2->finalVertex = vert2;
+        if (vert2->id.isDummyPinHelper())
+        {
+            node2->isPinDummyEndpoint = true;
+        }
+    }
 
     // We are commmitting to a particular path and pruning back the shortest
     // path terminal forests from the roots of that path.  We do this by

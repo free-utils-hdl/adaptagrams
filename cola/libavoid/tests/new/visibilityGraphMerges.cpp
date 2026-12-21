@@ -4,15 +4,15 @@
 /*
  * While it builds the orthogonal visibility graph, the sweep collects the
  * candidate segments of each horizontal line and merges the ones that
- * overlap (SegmentListWrapper::insert() in orthogonal.cpp). When a new
- * segment overlaps several, they are merged into one of them, and the merged
- * segment keeps that one's shapeSide flag, which decides the IDs of vertices
- * created on the line later, and so the routes. These tests pin down which
- * segment that is, so that a faster way of finding the overlapping segments
- * (mjwybrow/adaptagrams#90) can't change it unnoticed.
+ * overlap (SegmentListWrapper::insert() in orthogonal.cpp).  New vertices
+ * are created at the intersections of the merged segments and the vertical
+ * visibility lines; like upstream, these sweep vertices use dummyOrthogID
+ * rather than marking a segment's shape side (Aksem #38), so the merge no
+ * longer decides vertex IDs.  These scenes pin down the routes through such
+ * bridged sweep lines, so a change to the line grouping or merging
+ * (mjwybrow/adaptagrams#90) can't alter them unnoticed.
  *
- * Both scenes come from shrinking random scenes: without any one of their
- * objects, the routes no longer depend on that choice.
+ * Both scenes come from shrinking random scenes.
  */
 
 using namespace Avoid;
@@ -42,12 +42,11 @@ protected:
 };
 
 // On the line y = 390, a free endpoint visible only downwards gives a segment
-// without shapeSide, (420, 390). Another free endpoint, (50, 390), then gives
-// the segment left of it, with shapeSide, and the one right of it, which
-// overlaps both. They merge into the segment inserted later, so the line keeps
-// shapeSide and `conn` runs along it. Scanning the segments in the other
-// order keeps the first one instead, and `conn` runs along y = 400.
-TEST_F(VisibilityGraphMerges, BridgedFreeEndpointKeepsLaterSegment) {
+// at (420, 390). Another free endpoint, (50, 390), then gives the segment left
+// of it and the one right of it, which overlaps both. They merge into one
+// bridged line, and `conn` is routed around the shape's top instead of
+// through the sweep vertices along it.
+TEST_F(VisibilityGraphMerges, BridgedFreeEndpointRoute) {
     addShape({ 180, 320 }, { 260, 380 });
     addConnector({ 250, 330 }, ConnDirDown, { 420, 390 }, ConnDirDown);
     addConnector({ 50, 390 }, ConnDirAll, { 280, 230 },
@@ -61,17 +60,16 @@ TEST_F(VisibilityGraphMerges, BridgedFreeEndpointKeepsLaterSegment) {
     router->outputDiagramSVG(IMAGE_OUTPUT_PATH
             "output/VisibilityGraphMerges_BridgedFreeEndpointKeepsLaterSegment");
 
-    std::vector<Point> expected = { { 360, 220 }, { 406, 220 }, { 406, 390 },
-            { 210, 390 }, { 210, 380 } };
+    std::vector<Point> expected = { { 360, 220 }, { 406, 220 }, { 406, 270 },
+            { 180, 270 }, { 180, 380 }, { 210, 380 } };
     EXPECT_THAT(conn, IsEqualToRoute(expected));
 }
 
 // The same with a pin: on the line y = 170, the pin at the middle of the
-// bottom side of `inner`, visible only downwards, gives a segment without
-// shapeSide. Then `inner`'s bottom side gives the segment left of it and the
-// side itself, which overlaps both; the line keeps shapeSide and `conn` runs
-// along it. Scanning in the other order, `conn` runs along y = 180.
-TEST_F(VisibilityGraphMerges, BridgedPinKeepsLaterSegment) {
+// bottom side of `inner`, visible only downwards, gives a segment there.
+// Then `inner`'s bottom side gives the segment left of it and the side
+// itself, which overlaps both; `conn` runs around `inner`'s left side.
+TEST_F(VisibilityGraphMerges, BridgedPinRoute) {
     addShape({ 90, 100 }, { 170, 180 });
     ShapeRef *inner = addShape({ 100, 110 }, { 130, 170 });
     new ShapeConnectionPin(inner, 1, ATTACH_POS_CENTRE, ATTACH_POS_BOTTOM,
@@ -86,7 +84,7 @@ TEST_F(VisibilityGraphMerges, BridgedPinKeepsLaterSegment) {
     router->outputDiagramSVG(IMAGE_OUTPUT_PATH
             "output/VisibilityGraphMerges_BridgedPinKeepsLaterSegment");
 
-    std::vector<Point> expected = { { 150, 100 }, { 200, 100 }, { 200, 170 },
-            { 230, 170 }, { 230, 130 } };
+    std::vector<Point> expected = { { 150, 100 }, { 130, 100 }, { 130, 180 },
+            { 230, 180 }, { 230, 130 } };
     EXPECT_THAT(conn, IsEqualToRoute(expected));
 }

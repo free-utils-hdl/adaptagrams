@@ -144,6 +144,9 @@ class AVOID_EXPORT JunctionRef : public Obstacle
         //! The same holds when the connector that would be deleted, the one
         //! with the higher id, has its other end at a free point instead of
         //! a shape's pin or a junction.
+        //! If there is only one connector and both of its ends are on this
+        //! junction, the junction and that connector are removed and nullptr
+        //! is returned (issue #78).
         //!
         //! @return  The merged connector, or nullptr if the junction was not
         //!          removed.

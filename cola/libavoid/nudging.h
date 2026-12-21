@@ -48,9 +48,11 @@ typedef std::pair<size_t, size_t> UnsatisfiedRange;
 // on the right. A variable has moved if its finalPosition differs from its
 // desiredPosition by more than 0.0001. Free segments that moved are ignored.
 // Going through vs in order:
-//  - a moved left side starts the range (i, i + 1) if the variable after it
-//    is a right side and ranges is empty or its last range spans more than
-//    one variable; otherwise it is ignored;
+//  - a moved left side starts the range (i, i + 1) if there is a variable
+//    after it and ranges is empty or its last range spans more than one
+//    variable; otherwise it is ignored; the variable after it can be the
+//    channel's right side or, for a channel with no right bound, the next
+//    segment's variable (Aksem #39);
 //  - a moved right side extends the last range to i if ranges isn't empty;
 //    if it is, it starts the range (i - 1, i) if the variable before it is
 //    a left side, and is ignored otherwise;
@@ -59,9 +61,10 @@ typedef std::pair<size_t, size_t> UnsatisfiedRange;
 // Ranges already in ranges count as ranges recorded before vs[0].
 //
 // A moved side that is ignored records nothing, so if nothing else in vs
-// moved, ranges stays as it was.
+// moved, ranges stays as it was.  If anyMoved is not null, it is set to true
+// when any non-free variable moved, even when that variable records no range.
 void recordUnsatisfiedRanges(const Variables& vs,
-        std::list<UnsatisfiedRange>& ranges);
+        std::list<UnsatisfiedRange>& ranges, bool *anyMoved = nullptr);
 
 // True when the closed boxes a and b have at least one point in common:
 // boxes that only touch along an edge or at a corner meet.
