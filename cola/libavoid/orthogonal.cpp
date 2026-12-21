@@ -1960,9 +1960,12 @@ extern void generateStaticOrthogonalVisGraph(Router *router)
         Obstacle *obstacle = *obstacleIt;
 #ifndef PAPER
         JunctionRef *junction = dynamic_cast<JunctionRef *> (obstacle);
-        if (junction && ! junction->positionFixed())
+        if (junction && (! junction->positionFixed() ||
+                junction->m_hidden_from_visibility_graph))
         {
             // Junctions that are free to move are not treated as obstacles.
+            // Old junctions of hyperedges being rerouted are left out too
+            // (Aksem #48).
             ++obstacleIt;
             totalEvents -= 2;
             continue;
@@ -2132,9 +2135,12 @@ extern void generateStaticOrthogonalVisGraph(Router *router)
         Obstacle *obstacle = *obstacleIt;
 #ifndef PAPER
         JunctionRef *junction = dynamic_cast<JunctionRef *> (obstacle);
-        if (junction && ! junction->positionFixed())
+        if (junction && (! junction->positionFixed() ||
+                junction->m_hidden_from_visibility_graph))
         {
             // Junctions that are free to move are not treated as obstacles.
+            // Old junctions of hyperedges being rerouted are left out too
+            // (Aksem #48).
             ++obstacleIt;
             continue;
         }

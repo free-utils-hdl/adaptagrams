@@ -285,6 +285,11 @@ class AVOID_EXPORT HyperedgeRerouter
         void outputInstanceToSVG(FILE *fp);
         // Called by Router::deleteShape() and Router::deleteJunction().
         void objectDeleted(const Obstacle *obstacle);
+        // Temporarily keep the old junctions (and connectors) of hyperedges
+        // registered for rerouting out of the orthogonal visibility graph,
+        // so the new tree depends only on shapes and terminals (Aksem #48).
+        void hideReroutedJunctionVisibility(void);
+        void restoreReroutedJunctionVisibility(void);
         static bool hyperedgeUses(JunctionRef *root, const Obstacle *obstacle);
         bool findAttachedObjects(size_t index, ConnRef *connector,
                 JunctionRef *ignore, ConnRefSet& hyperedgeConns);
@@ -305,6 +310,11 @@ class AVOID_EXPORT HyperedgeRerouter
         // transaction was processed.
         std::vector<bool> m_dropped_vector;
         VertexList m_added_vertices;
+        // Junctions and vertices hidden while the orthogonal visibility
+        // graph is built for rerouting (Aksem #48).
+        std::vector<JunctionRef *> m_visibility_hidden_junctions;
+        std::vector<std::pair<VertInf *, ConnDirFlags> >
+                m_visibility_hidden_vertices;
 };
 
 

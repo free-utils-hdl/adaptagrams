@@ -110,6 +110,68 @@ TEST(HyperedgeRerouterRoutes, PointTerminalsDoNotCrash)
 // Reproduces https://github.com/Aksem/adaptagrams/issues/92: one terminal
 // pin is visible only toward a wall.  The transaction must complete and must
 // not create valid routes to unreachable pins.
+// Reproduces https://github.com/Aksem/adaptagrams/issues/97 with a concrete
+// scene reduced from a long-lived router sequence: three shapes each with
+// pins on all sides, joined by one junction.  Rerouting must keep all three
+// terminals; the MTST must not turn a dummy pin helper terminal into a
+// junction at the shape's centre.
+TEST(HyperedgeRerouterRoutes, KeepsEveryTerminalWhenPinsShareADummyHelper)
+{
+    Router router(OrthogonalRouting);
+    router.setRoutingParameter(idealNudgingDistance, 4);
+    router.setRoutingParameter(segmentPenalty, 10);
+    router.setRoutingOption(improveHyperedgeRoutesMovingJunctions, false);
+    router.setRoutingOption(
+            improveHyperedgeRoutesMovingAddingAndDeletingJunctions, false);
+
+    auto addShape = [&](unsigned id, double x, double y) {
+        ShapeRef *shape = new ShapeRef(&router,
+                Rectangle(Point(x, y), Point(x + 70, y + 60)), id);
+        const double pos[4][2] = {
+            { 0.5, 0.0 }, { 0.5, 1.0 }, { 0.0, 0.5 }, { 1.0, 0.5 } };
+        const ConnDirFlags dirs[4] = {
+            ConnDirUp, ConnDirDown, ConnDirLeft, ConnDirRight };
+        for (int i = 0; i < 4; ++i) {
+            ShapeConnectionPin *pin = new ShapeConnectionPin(shape, 1,
+                    pos[i][0], pos[i][1], true, 0.0, dirs[i]);
+            pin->setExclusive(false);
+        }
+        return shape;
+    };
+    ShapeRef *s1 = addShape(1, 60, 90);
+    ShapeRef *s5 = addShape(5, 1050, 80);
+    ShapeRef *s21 = addShape(21, 1080, 890);
+    JunctionRef *junction = new JunctionRef(&router, Point(600, 400), 34);
+    new ConnRef(&router, ConnEnd(junction), ConnEnd(s1, 1), 35);
+    new ConnRef(&router, ConnEnd(junction), ConnEnd(s5, 1), 36);
+    new ConnRef(&router, ConnEnd(junction), ConnEnd(s21, 1), 37);
+    router.processTransaction();
+
+    size_t index =
+            router.hyperedgeRerouter()->registerHyperedgeForRerouting(junction);
+    router.processTransaction();
+    router.outputDiagramSVG(IMAGE_OUTPUT_PATH
+            "output/HyperedgeRerouterRoutes_KeepsEveryTerminal");
+
+    HyperedgeNewAndDeletedObjectLists lists =
+            router.hyperedgeRerouter()->newAndDeletedObjectLists(index);
+    EXPECT_EQ(lists.newConnectorList.size(), 3u);
+    std::set<unsigned> reached;
+    for (ConnRef *conn : lists.newConnectorList) {
+        SCOPED_TRACE("connector " + std::to_string(conn->id()) + ": " +
+                routeToString(conn->displayRoute()));
+        EXPECT_TRUE(conn->hasValidRoute());
+        EXPECT_GE(conn->displayRoute().size(), 2u);
+        std::pair<ConnEnd, ConnEnd> ends = conn->endpointConnEnds();
+        for (const ConnEnd *end : { &ends.first, &ends.second }) {
+            if (end->type() == ConnEndShapePin) {
+                reached.insert(end->shape()->id());
+            }
+        }
+    }
+    EXPECT_EQ(reached, std::set<unsigned>({ 1, 5, 21 }));
+}
+
 TEST(HyperedgeRerouterRoutes, UnreachablePinDoesNotCrash)
 {
     Router router(OrthogonalRouting);

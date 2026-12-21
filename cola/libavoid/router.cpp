@@ -539,9 +539,13 @@ void Router::regenerateStaticBuiltGraph(void)
             destroyOrthogonalVisGraph();
 
             TIMER_START(this, tmOrthogGraph);
-            // Regenerate a new visibility graph.
+            // Regenerate a new visibility graph.  Old junctions of hyperedges
+            // being rerouted this transaction must not add lines to it
+            // (Aksem #48).
+            m_hyperedge_rerouter.hideReroutedJunctionVisibility();
             generateStaticOrthogonalVisGraph(this);
-            
+            m_hyperedge_rerouter.restoreReroutedJunctionVisibility();
+
             TIMER_STOP(this);
         }
         m_static_orthogonal_graph_invalidated = false;

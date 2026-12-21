@@ -299,9 +299,9 @@ TEST(Determinism, HyperedgeRerouterJunctionCreationOrder) {
 // Three hyperedges, each through one junction, with major improvement
 // (improveHyperedgeRoutesMovingAddingAndDeletingJunctions), which creates
 // connectors. Reproduces https://github.com/Aksem/adaptagrams/issues/76: the
-// routes are the same, but the connectors the improver creates get their ids
-// in another order. Disabled until it is fixed.
-TEST(Determinism, DISABLED_HyperedgeImprovementMovingAddingAndDeletingJunctions) {
+// routes are the same, but the connectors the improver creates got their ids
+// in another order while hyperedges were processed in address order.
+TEST(Determinism, HyperedgeImprovementMovingAddingAndDeletingJunctions) {
     auto drawn = routeBothWays([](Router *router) {
         std::vector<ShapeRef *> shapes = sidePinGrid(router);
         router->setRoutingOption(improveHyperedgeRoutesMovingJunctions, true);
@@ -319,10 +319,9 @@ TEST(Determinism, DISABLED_HyperedgeImprovementMovingAddingAndDeletingJunctions)
 // One hyperedge registered with the HyperedgeRerouter as a list of terminals,
 // then improved by improveHyperedgeRoutesMovingJunctions (on by default).
 // Reproduces https://github.com/Aksem/adaptagrams/issues/76: the route of the
-// connector between the two junctions is reversed in one of the two address
-// orders, so it starts at its destination junction. Disabled until it is
-// fixed.
-TEST(Determinism, DISABLED_HyperedgeImprovementAfterRerouting) {
+// connector between the two junctions was reversed in one of the two address
+// orders, and the improver processed hyperedges in address order.
+TEST(Determinism, HyperedgeImprovementAfterRerouting) {
     auto drawn = routeBothWays([](Router *router) {
         std::vector<ShapeRef *> shapes = sidePinGrid(router);
         router->setRoutingOption(improveHyperedgeRoutesMovingJunctions, true);
@@ -331,6 +330,57 @@ TEST(Determinism, DISABLED_HyperedgeImprovementAfterRerouting) {
         router->hyperedgeRerouter()->registerHyperedgeForRerouting(ends);
     });
     EXPECT_EQ(drawn.first, drawn.second);
+}
+
+// Rerouting the same hyperedge after moving a shape away and back must give
+// the same routes and junctions: the old junction must not add lines to the
+// visibility graph that the MTST searches (the second cause of #48).
+TEST(Determinism, HyperedgeReroutingDoesNotDependOnOldJunction) {
+    for (int reverse = 0; reverse < 2; ++reverse) {
+        SCOPED_TRACE(reverse == 0 ? "forward" : "reverse");
+        Router router(OrthogonalRouting);
+        router.setRoutingOption(improveHyperedgeRoutesMovingJunctions, false);
+        const double pos[4][2] = { { 0, 0 }, { 300, 0 }, { 0, 300 },
+                { 300, 300 } };
+        ShapeRef *shapes[4];
+        for (int n = 0; n < 4; ++n) {
+            const int k = reverse ? 3 - n : n;
+            Rectangle rect(Point(pos[k][0], pos[k][1]),
+                    Point(pos[k][0] + 40, pos[k][1] + 40));
+            shapes[k] = new ShapeRef(&router, rect);
+            new ShapeConnectionPin(shapes[k], 1, 0.5, 0.5, true, 0,
+                    ConnDirAll);
+        }
+        JunctionRef *junction = new JunctionRef(&router, Point(170, 170));
+        for (int k = 0; k < 4; ++k) {
+            new ConnRef(&router, ConnEnd(shapes[k], 1), ConnEnd(junction));
+        }
+        router.processTransaction();
+
+        auto reroute = [&](void) {
+            size_t index = router.hyperedgeRerouter()
+                    ->registerHyperedgeForRerouting(junction);
+            router.processTransaction();
+            HyperedgeNewAndDeletedObjectLists lists = router
+                    .hyperedgeRerouter()->newAndDeletedObjectLists(index);
+            EXPECT_FALSE(lists.newJunctionList.empty());
+            return lists.newJunctionList.front();
+        };
+
+        junction = reroute();
+        EXPECT_NE(junction, nullptr);
+        const std::string first = routesInAnyOrder(&router);
+        for (int round = 0; round < 3; ++round) {
+            router.moveShape(shapes[1], 400, 200);
+            router.processTransaction();
+            junction = reroute();
+            router.moveShape(shapes[1], -400, -200);
+            router.processTransaction();
+            junction = reroute();
+            EXPECT_EQ(first, routesInAnyOrder(&router))
+                    << "round " << round;
+        }
+    }
 }
 
 // ---- Merging the connectors of a junction ----------------------------------
