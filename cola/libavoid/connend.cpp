@@ -224,6 +224,32 @@ void ConnEnd::usePin(ShapeConnectionPin *pin)
 }
 
 
+// Whether this ConnEnd may currently be assigned to the given pin vertex.
+// Used by rubber-band route reuse so it does not keep using a pin that has
+// moved or that another connector took (Aksem #96).
+bool ConnEnd::canUsePinVertex(VertInf *pinVert) const
+{
+    if (!m_anchor_obj || !pinVert)
+    {
+        return false;
+    }
+    for (ShapeConnectionPinSet::const_iterator curr =
+            m_anchor_obj->m_connection_pins.begin();
+            curr != m_anchor_obj->m_connection_pins.end(); ++curr)
+    {
+        ShapeConnectionPin *pin = *curr;
+        if (pin->m_vertex != pinVert)
+        {
+            continue;
+        }
+        return (pin->m_class_id == m_connection_pin_class_id) &&
+                (!m_forced_pin || (pin == m_forced_pin)) &&
+                (!pin->m_exclusive || pin->m_connend_users.empty());
+    }
+    return false;
+}
+
+
 // Marks this ConnEnd as using a particular ShapeConnectionPin's vertex.
 void ConnEnd::usePinVertex(VertInf *pinVert)
 {

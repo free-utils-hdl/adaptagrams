@@ -906,6 +906,234 @@ Router *ConnRef::router(void) const
 }
 
 
+static double crossVec(const Point& a, const Point& b)
+{
+    return a.x * b.y - a.y * b.x;
+}
+
+
+static bool pointOnPolygonBoundary(const Point& p, const Point& a,
+        const Point& b)
+{
+    const Point ab = b - a;
+    const Point ap = p - a;
+    const double len = std::sqrt(ab.x * ab.x + ab.y * ab.y);
+    if (std::fabs(crossVec(ab, ap)) > 1e-7 * std::max(1.0, len))
+    {
+        return false;
+    }
+    return (p.x >= std::min(a.x, b.x) - 1e-9) &&
+            (p.x <= std::max(a.x, b.x) + 1e-9) &&
+            (p.y >= std::min(a.y, b.y) - 1e-9) &&
+            (p.y <= std::max(a.y, b.y) + 1e-9);
+}
+
+
+// Strictly inside: points and segments on the polygon boundary are outside.
+static bool pointStrictlyInsidePolygon(const Polygon& poly, const Point& p)
+{
+    bool inside = false;
+    const size_t n = poly.size();
+    if (n < 3)
+    {
+        return false;
+    }
+    for (size_t i = 0; i < n; ++i)
+    {
+        const Point& a = poly.ps[i];
+        const Point& b = poly.ps[(i + 1) % n];
+        if (pointOnPolygonBoundary(p, a, b))
+        {
+            return false;
+        }
+        if ((a.y > p.y) != (b.y > p.y))
+        {
+            const double x = a.x + (p.y - a.y) * (b.x - a.x) / (b.y - a.y);
+            if (x > p.x)
+            {
+                inside = !inside;
+            }
+        }
+    }
+    return inside;
+}
+
+
+// True if some point of segment a-b lies strictly inside poly.  A segment
+// that only touches a corner or runs along an edge is not crossing it.
+static bool segmentCrossesPolygonInterior(const Point& a, const Point& b,
+        const Polygon& poly)
+{
+    const size_t n = poly.size();
+    if (n < 3)
+    {
+        return false;
+    }
+    const Point r = b - a;
+    const double r2 = r.x * r.x + r.y * r.y;
+    if (r2 < 1e-18)
+    {
+        return pointStrictlyInsidePolygon(poly, a);
+    }
+    std::vector<double> cuts;
+    cuts.reserve(2 + 2 * n);
+    cuts.push_back(0.0);
+    cuts.push_back(1.0);
+    const double eps = 1e-9;
+    const double len = std::sqrt(r2);
+    for (size_t i = 0; i < n; ++i)
+    {
+        const Point& c = poly.ps[i];
+        const Point& d = poly.ps[(i + 1) % n];
+        const Point s = d - c;
+        const Point ca = c - a;
+        const double den = crossVec(r, s);
+        if (std::fabs(den) > eps)
+        {
+            const double t = crossVec(ca, s) / den;
+            const double u = crossVec(ca, r) / den;
+            if ((t >= -eps) && (t <= 1.0 + eps) &&
+                    (u >= -eps) && (u <= 1.0 + eps))
+            {
+                cuts.push_back(std::max(0.0, std::min(1.0, t)));
+            }
+        }
+        else if (std::fabs(crossVec(ca, r)) <= 1e-7 * len)
+        {
+            // Collinear: where the polygon edge overlaps the segment.
+            const double t1 = (ca.x * r.x + ca.y * r.y) / r2;
+            const Point dmp = d - a;
+            const double t2 = (dmp.x * r.x + dmp.y * r.y) / r2;
+            if ((t1 > 0.0) && (t1 < 1.0))
+            {
+                cuts.push_back(t1);
+            }
+            if ((t2 > 0.0) && (t2 < 1.0))
+            {
+                cuts.push_back(t2);
+            }
+        }
+    }
+    std::sort(cuts.begin(), cuts.end());
+    std::vector<double> uniqueCuts;
+    for (size_t i = 0; i < cuts.size(); ++i)
+    {
+        if (uniqueCuts.empty() ||
+                (cuts[i] - uniqueCuts.back() > 1e-9))
+        {
+            uniqueCuts.push_back(cuts[i]);
+        }
+    }
+    for (size_t i = 1; i < uniqueCuts.size(); ++i)
+    {
+        const double mid = 0.5 * (uniqueCuts[i - 1] + uniqueCuts[i]);
+        const Point p(a.x + mid * r.x, a.y + mid * r.y);
+        if (pointStrictlyInsidePolygon(poly, p))
+        {
+            return true;
+        }
+    }
+    return false;
+}
+
+
+static bool segmentCrossesActiveObstacle(Router *router, const Point& a,
+        const Point& b)
+{
+    for (ObstacleList::const_iterator it = router->m_obstacles.begin();
+            it != router->m_obstacles.end(); ++it)
+    {
+        const Polygon& poly = (*it)->routingPolygon();
+        if (!poly.empty() && segmentCrossesPolygonInterior(a, b, poly))
+        {
+            return true;
+        }
+    }
+    return false;
+}
+
+
+// Drops bends of a rubber-band polyline route that no obstacle needs any
+// more.  A bend is removed if joining its neighbours crosses no obstacle
+// interior (Aksem #83).
+static void removeUnneededRubberBandBends(Router *router,
+        std::vector<Point>& route)
+{
+    bool removed = true;
+    while (removed && (route.size() > 2))
+    {
+        removed = false;
+        for (size_t i = 1; i + 1 < route.size(); ++i)
+        {
+            if (!segmentCrossesActiveObstacle(router, route[i - 1],
+                    route[i + 1]))
+            {
+                route.erase(route.begin() + i);
+                removed = true;
+                break;
+            }
+        }
+    }
+}
+
+
+bool ConnRef::rubberBandPrefixIsValid(const PolyLine& route,
+        const size_t endIndex) const
+{
+    const bool dummySrc = m_src_connend &&
+            m_src_connend->isPinConnection();
+    const size_t firstIndex = dummySrc ? 1 : 0;
+    if ((route.size() <= endIndex) || (endIndex < firstIndex))
+    {
+        return false;
+    }
+    if (dummySrc)
+    {
+        // The dummy helper point inserted at the start of the route by
+        // generatePath() must still be this connector's current source
+        // helper.
+        if (m_router->vertices.getVertexForRoutePoint(route.ps[0]) !=
+                m_src_vert)
+        {
+            return false;
+        }
+    }
+    VertInf *prev = m_router->vertices.getVertexForRoutePoint(
+            route.ps[firstIndex]);
+    if (!prev)
+    {
+        return false;
+    }
+    if (dummySrc)
+    {
+        if (!m_src_connend->canUsePinVertex(prev))
+        {
+            return false;
+        }
+    }
+    else if (prev != m_src_vert)
+    {
+        return false;
+    }
+    for (size_t i = firstIndex + 1; i <= endIndex; ++i)
+    {
+        VertInf *curr = m_router->vertices.getVertexForRoutePoint(
+                route.ps[i]);
+        if (!curr)
+        {
+            return false;
+        }
+        if (segmentCrossesActiveObstacle(m_router, prev->point,
+                curr->point))
+        {
+            return false;
+        }
+        prev = curr;
+    }
+    return true;
+}
+
+
 // Validates a bend point on a path to check it does not form a zigzag corner.
 // a, b, c are consecutive points on the path.  d and e are b's neighbours,
 // forming the shape corner d-b-e.
@@ -1103,9 +1331,20 @@ bool ConnRef::generatePath(void)
         if (m_router->InvisibilityGrph && (m_type == ConnType_PolyLine))
         {
             // TODO: Again, we could know this edge without searching.
-            EdgeInf *edge = EdgeInf::existingEdge(vertices[i - 1], vertices[i]);
-            if (edge) {
-                edge->addConn(m_reroute_flag_ptr);
+            // Edges connecting a temporary connection-pin helper vertex are
+            // removed below by assignConnectionPinVisibility(false); do not
+            // let that mark this connector for rerouting on the next
+            // transaction (Aksem #96).
+            const bool temporaryPinEdge =
+                    vertices[i - 1]->id.isDummyPinHelper() ||
+                    vertices[i]->id.isDummyPinHelper();
+            if (!temporaryPinEdge)
+            {
+                EdgeInf *edge = EdgeInf::existingEdge(vertices[i - 1],
+                        vertices[i]);
+                if (edge) {
+                    edge->addConn(m_reroute_flag_ptr);
+                }
             }
         }
         else
@@ -1142,6 +1381,12 @@ bool ConnRef::generatePath(void)
         m_dst_connend->usePinVertex(vertices[vertices.size() - 2]);
     }
     clippedPath.insert(clippedPath.end(), pathBegin, pathEnd);
+
+    if ((m_type == ConnType_PolyLine) && m_router->RubberBandRouting &&
+            m_checkpoints.empty())
+    {
+        removeUnneededRubberBandBends(m_router, clippedPath);
+    }
 
     // When the A* search finds no path, generateCheckpointsPath() falls back to
     // a straight line between the endpoints, and for an orthogonal connector
@@ -1584,18 +1829,24 @@ void ConnRef::generateStandardPath(std::vector<Point>& path,
             {
                 existingPathStart = currRoute.size() - 2;
                 COLA_ASSERT(existingPathStart != 0);
-                const Point& pnt = currRoute.at(existingPathStart);
-                VertID vID(pnt.id, pnt.vn);
-
-                m_start_vert = m_router->vertices.getVertexByID(vID);
-                if (m_start_vert == nullptr)
+                if (!rubberBandPrefixIsValid(currRoute, existingPathStart))
                 {
-                    // The route point was a shape vertex whose shape has been
-                    // deleted (for example a corner the route bent around).
-                    // Restart the search from the connector's source rather
-                    // than following a vertex that no longer exists (#68).
+                    // An obstacle moved onto the old route, the source pin
+                    // moved or was taken by another connector, or a route
+                    // vertex no longer exists.  Do not reuse a stale prefix.
                     m_start_vert = m_src_vert;
                     existingPathStart = 0;
+                }
+                else
+                {
+                    m_start_vert =
+                            m_router->vertices.getVertexForRoutePoint(
+                                    currRoute.at(existingPathStart));
+                    if (!m_start_vert)
+                    {
+                        m_start_vert = m_src_vert;
+                        existingPathStart = 0;
+                    }
                 }
             }
         }
@@ -1620,16 +1871,25 @@ void ConnRef::generateStandardPath(std::vector<Point>& path,
             db_printf("BACK\n");
 #endif
             existingPathStart--;
-            const Point& pnt = currRoute.at(existingPathStart);
-            VertIDProps props = (existingPathStart > 0) ? 0 :
-                    VertID::PROP_ConnPoint;
-            VertID vID(pnt.id, pnt.vn, props);
-
-            m_start_vert = m_router->vertices.getVertexByID(vID);
-            if (m_start_vert == nullptr)
+            if (existingPathStart == 0)
             {
                 m_start_vert = m_src_vert;
-                existingPathStart = 0;
+            }
+            else
+            {
+                VertInf *startVert = m_router->vertices.getVertexForRoutePoint(
+                        currRoute.at(existingPathStart));
+                if (!startVert ||
+                        !rubberBandPrefixIsValid(currRoute,
+                            existingPathStart))
+                {
+                    m_start_vert = m_src_vert;
+                    existingPathStart = 0;
+                }
+                else
+                {
+                    m_start_vert = startVert;
+                }
             }
         }
         else if (m_router->RubberBandRouting)
@@ -1661,16 +1921,26 @@ void ConnRef::generateStandardPath(std::vector<Point>& path,
                     break;
                 }
                 existingPathStart--;
-                const Point& pnt = currRoute.at(existingPathStart);
-                VertIDProps props = (existingPathStart > 0) ? 0 :
-                        VertID::PROP_ConnPoint;
-                VertID vID(pnt.id, pnt.vn, props);
-
-                m_start_vert = m_router->vertices.getVertexByID(vID);
-                if (m_start_vert == nullptr)
+                if (existingPathStart == 0)
                 {
                     m_start_vert = m_src_vert;
-                    existingPathStart = 0;
+                }
+                else
+                {
+                    VertInf *startVert =
+                            m_router->vertices.getVertexForRoutePoint(
+                                    currRoute.at(existingPathStart));
+                    if (!startVert ||
+                            !rubberBandPrefixIsValid(currRoute,
+                                existingPathStart))
+                    {
+                        m_start_vert = m_src_vert;
+                        existingPathStart = 0;
+                    }
+                    else
+                    {
+                        m_start_vert = startVert;
+                    }
                 }
 
                 pathlen = 0;

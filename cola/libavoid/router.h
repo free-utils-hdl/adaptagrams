@@ -478,7 +478,20 @@ class AVOID_EXPORT Router {
         bool SelectiveReroute;
         
         bool PartialFeedback;
-        // rubber band routing works currently only in polyline mode
+        // Rubber-band routing keeps a connector's existing route when its
+        // destination is dragged, extending and pulling it around obstacles
+        // instead of searching again from the source.  It works currently
+        // only in polyline mode, and follows destination changes rather than
+        // source changes.
+        //
+        // Reusing the old route is skipped (and the connector is routed
+        // normally) when the old route cannot still be followed: the source
+        // or its pin changed or moved, a shape moved onto the route or was
+        // deleted, or another connector took the route's exclusive pin.
+        // Moving a shape away or deleting it does not by itself reroute
+        // connectors just to shorten their detour, but whenever a route is
+        // rebuilt, bends that no shape needs any more are removed.  Connectors
+        // that are not rerouted keep their active connection pins reserved.
         bool RubberBandRouting;
         
 

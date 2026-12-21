@@ -1302,7 +1302,25 @@ void Router::rerouteAndCallbackConnectors(void)
     // Updating the orthogonal visibility graph if necessary. 
     regenerateStaticBuiltGraph();
 
-    for (ConnRefList::const_iterator i = connRefs.begin(); i != fin; ++i) 
+    // Hyperedge terminals must see all pins as available.  Remember which
+    // pins the existing routes use, so pins of connectors that this
+    // transaction does not reroute can be kept reserved (Aksem #96).
+    std::map<ConnEnd *, ShapeConnectionPin *> savedPins;
+    for (ConnRefList::const_iterator i = connRefs.begin(); i != fin; ++i)
+    {
+        ConnRef *conn = *i;
+        if (conn->m_src_connend && conn->m_src_connend->m_active_pin)
+        {
+            savedPins[conn->m_src_connend] =
+                    conn->m_src_connend->m_active_pin;
+        }
+        if (conn->m_dst_connend && conn->m_dst_connend->m_active_pin)
+        {
+            savedPins[conn->m_dst_connend] =
+                    conn->m_dst_connend->m_active_pin;
+        }
+    }
+    for (ConnRefList::const_iterator i = connRefs.begin(); i != fin; ++i)
     {
         (*i)->freeActivePins();
     }
@@ -1312,6 +1330,38 @@ void Router::rerouteAndCallbackConnectors(void)
     // generated here.
     ConnRefSet hyperedgeConns =
             m_hyperedge_rerouter.calcHyperedgeConnectors();
+
+    // Keep the active pins of connectors whose routes stay in place, so a
+    // rerouted connector cannot take an exclusive pin they still use.
+    for (ConnRefList::const_iterator i = connRefs.begin(); i != fin; ++i)
+    {
+        ConnRef *conn = *i;
+        const bool willReroute = (hyperedgeConns.count(conn) > 0) ||
+                (!conn->hasFixedRoute() &&
+                 (conn->m_false_path || conn->m_needs_reroute_flag));
+        if (willReroute)
+        {
+            continue;
+        }
+        if (conn->m_src_connend)
+        {
+            std::map<ConnEnd *, ShapeConnectionPin *>::const_iterator found =
+                    savedPins.find(conn->m_src_connend);
+            if (found != savedPins.end())
+            {
+                conn->m_src_connend->usePin(found->second);
+            }
+        }
+        if (conn->m_dst_connend)
+        {
+            std::map<ConnEnd *, ShapeConnectionPin *>::const_iterator found =
+                    savedPins.find(conn->m_dst_connend);
+            if (found != savedPins.end())
+            {
+                conn->m_dst_connend->usePin(found->second);
+            }
+        }
+    }
 
     // TODO: It might be worth sorting connectors and routing them from 
     //       smallest to largest estimated cost.  This way we likely get 

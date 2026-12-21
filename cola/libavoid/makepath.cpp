@@ -1241,14 +1241,19 @@ void AStarPathPrivate::search(ConnRef *lineRef, VertInf *src, VertInf *tar, Vert
         while (last != start)
         {
             const Point& pnt = currRoute.at(rIndx);
-            VertIDProps props = (rIndx > 0) ? 0 : VertID::PROP_ConnPoint;
-            VertID vID(pnt.id, pnt.vn, props);
 
 #ifdef PATHDEBUG
             db_printf("/// %d %d\n", pnt.id, pnt.vn);
 #endif
-            VertInf *curr = router->vertices.getVertexByID(vID);
+            // Route points at connection pins all share a VertID, so match
+            // the stored coordinates too; a moved point must not be reused
+            // (Aksem #96).
+            VertInf *curr = router->vertices.getVertexForRoutePoint(pnt);
             COLA_ASSERT(curr != nullptr);
+            if (!curr)
+            {
+                return;
+            }
 
             node = ANode(curr, timestamp++);
             if (!last)

@@ -212,6 +212,7 @@ class AVOID_EXPORT VertInfList
         void addVertex(VertInf *vert);
         VertInf *removeVertex(VertInf *vert);
         VertInf *getVertexByID(const VertID& id);
+        VertInf *getVertexForRoutePoint(const Point& p);
         VertInf *getVertexByPos(const Point& p);
         VertInf *shapesBegin(void);
         VertInf *connsBegin(void);

@@ -284,6 +284,7 @@ class AVOID_EXPORT ConnEnd
         void disconnect(const bool shapeDeleted = false);
         void usePin(ShapeConnectionPin *pin);
         void usePinVertex(VertInf *pinVert);
+        bool canUsePinVertex(VertInf *pinVert) const;
         void freeActivePin(void);
         unsigned int endpointType(void) const;
         bool isPinConnection(void) const;

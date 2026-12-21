@@ -490,6 +490,8 @@ class AVOID_EXPORT ConnRef
         void detachFromRouter(void);
         void performCallback(void);
         bool generatePath(void);
+        bool rubberBandPrefixIsValid(const PolyLine& route,
+                const size_t endIndex) const;
         void generateCheckpointsPath(std::vector<Point>& path,
                 std::vector<VertInf *>& vertices);
         void generateStandardPath(std::vector<Point>& path,
