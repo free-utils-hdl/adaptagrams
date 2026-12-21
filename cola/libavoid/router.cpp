@@ -28,8 +28,11 @@
 #include <cfloat>
 #include <clocale>
 #include <cmath>
+#include <cstdint>
 #include <cstdlib>
 #include <map>
+#include <set>
+#include <vector>
 
 #include "libavoid/shape.h"
 #include "libavoid/router.h"
@@ -45,6 +48,180 @@
 
 
 namespace Avoid {
+
+
+// Bounding-box treap over the active obstacles, used by generateContains()
+// to find the obstacles whose routing polygon can contain a point.  Rebuilt
+// when the set or geometry of active obstacles changes (Aksem #84).
+class ContainsShapeBoxIndex
+{
+    public:
+        ContainsShapeBoxIndex() : _root(nullptr) {}
+        ~ContainsShapeBoxIndex() { clear(); }
+
+        void rebuild(const ObstacleList& obstacles)
+        {
+            clear();
+            for (ObstacleList::const_iterator it = obstacles.begin();
+                    it != obstacles.end(); ++it)
+            {
+                Obstacle *obstacle = *it;
+                insert(_root, obstacle, obstacle->routingBox());
+            }
+        }
+
+        void query(const Point& point, std::vector<Obstacle *>& result) const
+        {
+            query(_root, point, result);
+        }
+
+    private:
+        struct Node
+        {
+            Node(Obstacle *obs, const Box& b, uint64_t prio)
+                : obstacle(obs),
+                  box(b),
+                  priority(prio),
+                  left(nullptr),
+                  right(nullptr),
+                  maxX(b.max.x),
+                  minX(b.min.x)
+            {
+            }
+
+            Obstacle *obstacle;
+            Box box;
+            uint64_t priority;
+            Node *left;
+            Node *right;
+            double maxX;
+            double minX;
+        };
+
+        static uint64_t hashPriority(const Obstacle *obstacle)
+        {
+            uint64_t x = (uint64_t)(uintptr_t)obstacle;
+            x += 0x9e3779b97f4a7c15ULL;
+            x = (x ^ (x >> 30)) * 0xbf58476d1ce4e5b9ULL;
+            x = (x ^ (x >> 27)) * 0x94d049bb133111ebULL;
+            return x ^ (x >> 31);
+        }
+
+        static bool lessKey(const Box& box, const Obstacle *obstacle,
+                const Box& otherBox, const Obstacle *otherObstacle)
+        {
+            if (box.min.x != otherBox.min.x)
+            {
+                return box.min.x < otherBox.min.x;
+            }
+            return std::less<const Obstacle *>()(obstacle, otherObstacle);
+        }
+
+        void pull(Node *node)
+        {
+            node->maxX = node->box.max.x;
+            node->minX = node->box.min.x;
+            if (node->left)
+            {
+                node->maxX = std::max(node->maxX, node->left->maxX);
+                node->minX = std::min(node->minX, node->left->minX);
+            }
+            if (node->right)
+            {
+                node->maxX = std::max(node->maxX, node->right->maxX);
+                node->minX = std::min(node->minX, node->right->minX);
+            }
+        }
+
+        void split(Node *node, Obstacle *obstacle, const Box& box,
+                Node *&left, Node *&right)
+        {
+            if (!node)
+            {
+                left = right = nullptr;
+                return;
+            }
+            if (lessKey(node->box, node->obstacle, box, obstacle))
+            {
+                split(node->right, obstacle, box, node->right, right);
+                left = node;
+                pull(left);
+            }
+            else
+            {
+                split(node->left, obstacle, box, left, node->left);
+                right = node;
+                pull(right);
+            }
+        }
+
+        void insert(Node *&node, Obstacle *obstacle, const Box& box)
+        {
+            const uint64_t priority = hashPriority(obstacle);
+            if (!node)
+            {
+                node = new Node(obstacle, box, priority);
+                return;
+            }
+            if (priority > node->priority)
+            {
+                Node *left = nullptr;
+                Node *right = nullptr;
+                split(node, obstacle, box, left, right);
+                node = new Node(obstacle, box, priority);
+                node->left = left;
+                node->right = right;
+                pull(node);
+                return;
+            }
+            if (lessKey(box, obstacle, node->box, node->obstacle))
+            {
+                insert(node->left, obstacle, box);
+            }
+            else
+            {
+                insert(node->right, obstacle, box);
+            }
+            pull(node);
+        }
+
+        void query(Node *node, const Point& point,
+                std::vector<Obstacle *>& result) const
+        {
+            if (!node || (node->maxX < point.x) || (node->minX > point.x))
+            {
+                return;
+            }
+            if ((node->box.min.x <= point.x) &&
+                    (point.x <= node->box.max.x) &&
+                    (node->box.min.y <= point.y) &&
+                    (point.y <= node->box.max.y))
+            {
+                result.push_back(node->obstacle);
+            }
+            query(node->left, point, result);
+            query(node->right, point, result);
+        }
+
+        void clear(Node *node)
+        {
+            if (!node)
+            {
+                return;
+            }
+            clear(node->left);
+            clear(node->right);
+            delete node;
+        }
+
+        void clear()
+        {
+            clear(_root);
+            _root = nullptr;
+        }
+
+        Node *_root;
+};
 
 
 Router::Router(const unsigned int flags)
@@ -85,6 +262,7 @@ Router::Router(const unsigned int flags)
     {
         m_allows_orthogonal_routing = true;
     }
+    vertices.setConnPositionIndexEnabled(m_allows_polyline_routing);
 
     for (size_t p = 0; p < lastRoutingParameterMarker; ++p)
     {
@@ -199,6 +377,8 @@ Router::~Router()
     COLA_ASSERT(connRefs.size() == 0);
     COLA_ASSERT(visGraph.size() == 0);
 
+    delete m_containsShapeBoxIndex;
+    m_containsShapeBoxIndex = nullptr;
     delete m_topology_addon;
 }
 
@@ -2307,19 +2487,56 @@ void Router::checkAllMissingEdges(void)
 
 void Router::generateContains(VertInf *pt)
 {
+    if (!m_allows_polyline_routing)
+    {
+        return;
+    }
+
+    ContainsMap::iterator existing = contains.find(pt->id);
+    if (existing != contains.end())
+    {
+        const ShapeSet& oldShapes = existing->second;
+        for (ShapeSet::const_iterator shapeIt = oldShapes.begin();
+                shapeIt != oldShapes.end(); ++shapeIt)
+        {
+            ContainedVerticesMap::iterator shapeVertices =
+                    m_containedVertices.find(*shapeIt);
+            if (shapeVertices != m_containedVertices.end())
+            {
+                shapeVertices->second.erase(pt->id);
+                if (shapeVertices->second.empty())
+                {
+                    m_containedVertices.erase(shapeVertices);
+                }
+            }
+        }
+    }
     contains[pt->id].clear();
     enclosingClusters[pt->id].clear();
 
     // Don't count points on the border as being inside.
     bool countBorder = false;
 
-    // Compute enclosing shapes.
-    ObstacleList::const_iterator finish = m_obstacles.end();
-    for (ObstacleList::const_iterator i = m_obstacles.begin(); i != finish; ++i)
+    if (m_containsShapeBoxIndexDirty)
     {
-        if (inPoly((*i)->routingPolygon(), pt->point, countBorder))
+        if (!m_containsShapeBoxIndex)
         {
-            contains[pt->id].insert((*i)->id());
+            m_containsShapeBoxIndex = new ContainsShapeBoxIndex();
+        }
+        m_containsShapeBoxIndex->rebuild(m_obstacles);
+        m_containsShapeBoxIndexDirty = false;
+    }
+    std::vector<Obstacle *> candidates;
+    m_containsShapeBoxIndex->query(pt->point, candidates);
+
+    // Compute enclosing shapes.
+    for (size_t i = 0; i < candidates.size(); ++i)
+    {
+        Obstacle *obstacle = candidates[i];
+        if (inPoly(obstacle->routingPolygon(), pt->point, countBorder))
+        {
+            contains[pt->id].insert(obstacle->id());
+            m_containedVertices[obstacle->id()].insert(pt->id);
         }
     }
 
@@ -2375,15 +2592,42 @@ void Router::markAllConnectorsForRerouting(void)
 
 void Router::adjustContainsWithAdd(const Polygon& poly, const int p_shape)
 {
+    if (!m_allows_polyline_routing)
+    {
+        return;
+    }
+
     // Don't count points on the border as being inside.
     bool countBorder = false;
 
-    for (VertInf *k = vertices.connsBegin(); k != vertices.shapesBegin();
-            k = k->lstNext)
+    if (poly.empty())
     {
+        // Preserve the old inPoly() behaviour for an empty polygon.
+        for (VertInf *k = vertices.connsBegin(); k != vertices.shapesBegin();
+                k = k->lstNext)
+        {
+            if (inPoly(poly, k->point, countBorder))
+            {
+                contains[k->id].insert(p_shape);
+                m_containedVertices[p_shape].insert(k->id);
+            }
+        }
+        return;
+    }
+
+    // Only connector vertices within the polygon's bounding box can be
+    // inside it.  Visit those through the position index instead of testing
+    // every pin for every added shape (Aksem #84).
+    const Box box = poly.offsetBoundingBox(0.0);
+    std::vector<VertInf *> candidates;
+    vertices.connVerticesInBox(box, candidates);
+    for (size_t i = 0; i < candidates.size(); ++i)
+    {
+        VertInf *k = candidates[i];
         if (inPoly(poly, k->point, countBorder))
         {
             contains[k->id].insert(p_shape);
+            m_containedVertices[p_shape].insert(k->id);
         }
     }
 }
@@ -2391,10 +2635,28 @@ void Router::adjustContainsWithAdd(const Polygon& poly, const int p_shape)
 
 void Router::adjustContainsWithDel(const int p_shape)
 {
-    for (ContainsMap::iterator k = contains.begin(); k != contains.end(); ++k)
+    if (!m_allows_polyline_routing)
     {
-        (*k).second.erase(p_shape);
+        return;
     }
+
+    ContainedVerticesMap::iterator shapeVertices =
+            m_containedVertices.find(p_shape);
+    if (shapeVertices == m_containedVertices.end())
+    {
+        return;
+    }
+    const std::set<VertID>& vertexIDs = shapeVertices->second;
+    for (std::set<VertID>::const_iterator it = vertexIDs.begin();
+            it != vertexIDs.end(); ++it)
+    {
+        ContainsMap::iterator entry = contains.find(*it);
+        if (entry != contains.end())
+        {
+            entry->second.erase(p_shape);
+        }
+    }
+    m_containedVertices.erase(shapeVertices);
 }
 
 
@@ -2679,6 +2941,7 @@ void Router::setRoutingParameter(const RoutingParameter parameter,
     {
         m_routing_parameters[parameter] = value;
     }
+    m_containsShapeBoxIndexDirty = true;
     m_settings_changes = true;
 }
 

@@ -205,18 +205,22 @@ EdgeInf *VertInf::hasNeighbour(VertInf *target, bool orthogonal) const
 
 void VertInf::Reset(const VertID& vid, const Point& vpoint)
 {
+    _router->vertices.removeVertexFromPositionIndex(this);
     id = vid;
     point = vpoint;
     point.id = id.objID;
     point.vn = id.vn;
+    _router->vertices.addVertexToPositionIndex(this);
 }
 
 
 void VertInf::Reset(const Point& vpoint)
 {
+    _router->vertices.removeVertexFromPositionIndex(this);
     point = vpoint;
     point.id = id.objID;
     point.vn = id.vn;
+    _router->vertices.addVertexToPositionIndex(this);
 }
 
 
@@ -477,8 +481,79 @@ VertInfList::VertInfList()
       _lastShapeVert(nullptr),
       _lastConnVert(nullptr),
       _shapeVertices(0),
-      _connVertices(0)
+      _connVertices(0),
+      _connPositionIndexEnabled(false)
 {
+}
+
+
+void VertInfList::setConnPositionIndexEnabled(const bool enabled)
+{
+    _connPositionIndexEnabled = enabled;
+    if (!enabled)
+    {
+        _connPositionIndex.clear();
+    }
+}
+
+
+void VertInfList::addVertexToPositionIndex(VertInf *vert)
+{
+    if (!_connPositionIndexEnabled || !vert->id.isConnPt())
+    {
+        return;
+    }
+    _connPositionIndex[vert->point.x][vert->point.y].insert(vert);
+}
+
+
+void VertInfList::removeVertexFromPositionIndex(VertInf *vert)
+{
+    if (!_connPositionIndexEnabled || !vert->id.isConnPt())
+    {
+        return;
+    }
+    ConnPositionIndex::iterator xIt = _connPositionIndex.find(vert->point.x);
+    if (xIt == _connPositionIndex.end())
+    {
+        return;
+    }
+    std::map<double, std::set<VertInf *> >::iterator yIt =
+            xIt->second.find(vert->point.y);
+    if (yIt == xIt->second.end())
+    {
+        return;
+    }
+    yIt->second.erase(vert);
+    if (yIt->second.empty())
+    {
+        xIt->second.erase(yIt);
+        if (xIt->second.empty())
+        {
+            _connPositionIndex.erase(xIt);
+        }
+    }
+}
+
+
+void VertInfList::connVerticesInBox(const Box& box,
+        std::vector<VertInf *>& vertices) const
+{
+    ConnPositionIndex::const_iterator xIt =
+            _connPositionIndex.lower_bound(box.min.x);
+    while ((xIt != _connPositionIndex.end()) &&
+            (xIt->first <= box.max.x))
+    {
+        std::map<double, std::set<VertInf *> >::const_iterator yIt =
+                xIt->second.lower_bound(box.min.y);
+        while ((yIt != xIt->second.end()) && (yIt->first <= box.max.y))
+        {
+            vertices.insert(vertices.end(), yIt->second.begin(),
+                    yIt->second.end());
+            ++yIt;
+        }
+        ++xIt;
+    }
 }
 
 
@@ -529,6 +604,7 @@ void VertInfList::addVertex(VertInf *vert)
             vert->lstNext = _firstShapeVert;
         }
         _connVertices++;
+        addVertexToPositionIndex(vert);
     }
     else // if (vert->id.shape > 0)
     {
@@ -577,6 +653,7 @@ VertInf *VertInfList::removeVertex(VertInf *vert)
 
     if (vert->id.isConnPt())
     {
+        removeVertexFromPositionIndex(vert);
         // A Connector vertex
         if (vert == _firstConnVert)
         {

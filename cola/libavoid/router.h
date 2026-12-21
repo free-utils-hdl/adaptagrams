@@ -65,6 +65,7 @@ class ClusterRef;
 typedef std::list<ClusterRef *> ClusterRefList;
 class Obstacle;
 typedef std::list<Obstacle *> ObstacleList;
+class ContainsShapeBoxIndex;
 class DebugHandler;
 
 //! @brief  Flags that can be passed to the router during initialisation 
@@ -935,6 +936,17 @@ class AVOID_EXPORT Router {
         void adjustClustersWithDel(const int p_cluster);
         void markAllConnectorsForRerouting(void);
         void rerouteAndCallbackConnectors(void);
+
+        typedef std::map<unsigned int, std::set<VertID> >
+                ContainedVerticesMap;
+        // Vertices known to be inside each shape, for removing a shape's
+        // entries from contains in time proportional to its relations
+        // rather than to all vertices (Aksem #84).
+        ContainedVerticesMap m_containedVertices;
+        // Bounding-box index of active obstacles for generateContains()
+        // when polyline routing is enabled (Aksem #84).
+        ContainsShapeBoxIndex *m_containsShapeBoxIndex = nullptr;
+        bool m_containsShapeBoxIndexDirty = true;
         void improveCrossings(void);
         void improvePinChoice(void);
 

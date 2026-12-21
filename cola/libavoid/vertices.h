@@ -34,6 +34,7 @@
 #include <iostream>
 #include <cstdio>
 #include <utility>
+#include <vector>
 
 #include "libavoid/geomtypes.h"
 
@@ -217,13 +218,27 @@ class AVOID_EXPORT VertInfList
         VertInf *end(void);
         unsigned int connsSize(void) const;
         unsigned int shapesSize(void) const;
+
+        // Connector vertices indexed by position, enabled only for routers
+        // that route polylines (Aksem #84).  The index lets shape containment
+        // updates visit only the vertices inside a shape's bounding box.
+        void setConnPositionIndexEnabled(const bool enabled);
+        void addVertexToPositionIndex(VertInf *vert);
+        void removeVertexFromPositionIndex(VertInf *vert);
+        void connVerticesInBox(const Box& box,
+                std::vector<VertInf *>& vertices) const;
     private:
+        typedef std::map<double, std::map<double, std::set<VertInf *> > >
+                ConnPositionIndex;
+
         VertInf *_firstShapeVert;
         VertInf *_firstConnVert;
         VertInf *_lastShapeVert;
         VertInf *_lastConnVert;
         unsigned int _shapeVertices;
         unsigned int _connVertices;
+        bool _connPositionIndexEnabled;
+        ConnPositionIndex _connPositionIndex;
 };
 
 

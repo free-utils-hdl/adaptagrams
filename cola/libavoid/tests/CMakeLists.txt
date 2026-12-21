@@ -173,6 +173,7 @@ set(NEW_TEST_CASES
     clusterLifetime
     connectionPinCost
     connectorChanges
+    containsUpdates
     determinism
     fixedRoute
     hasValidRoute
