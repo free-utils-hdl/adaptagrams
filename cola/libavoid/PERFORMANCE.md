@@ -280,6 +280,56 @@ Caveats, so this is not a substitute for a crossing-free layout:
 `tests/pinChoiceOption01.cpp` pins the table above down, including that a limit
 of 0 switches the pass off.
 
+## Visibility graph construction (issue #89)
+
+The comb workload (`benchmarks/comb.cpp`) puts `n` short shapes in a row,
+each followed by a tall shape.  The tall shapes block the lines through the
+short shapes' tops and bottoms, so each of those lines holds `n` disjoint
+visibility segments, while the graph itself grows linearly in `n`.  Four
+scans in `orthogonal.cpp` used to make building that graph grow faster than
+linearly:
+
+1. **`intersectSegments()`** scanned the whole horizontal-segment list for
+   every vertical segment.  A `HorizontalSegmentIndex` groups horizontal
+   segments by their line (`pos`) and indexes each line's disjoint segments
+   by their x start.  A query visits only segments on the lines in the
+   vertical segment's range and at the vertical x, plus segments whose finish
+   was passed, and processes them in their original list order.
+2. **`LineSegment::commitPositionX()`** and the breakpoint endpoint lookups
+   scanned a line's whole `vertInfs` set.  Each `LineSegment` now keeps a map
+   from x coordinate to the first vertex at that x (pointers, so copies stay
+   valid).
+3. **`SegmentListWrapper::insert()`** scanned every segment on a line to find
+   overlapping ones.  Each line's disjoint segments are now indexed by begin;
+   an insert visits only the segments it overlaps, chooses the same
+   last-inserted survivor, and merges the same union and vertex set.
+4. **`ScanlineShapeIndex`** replaces the full scanline walks of
+   `Node::findFirstPointAboveAndBelow()`, `firstPointAbove/Below()` and
+   `isInsideShape()`.  It keeps active shapes' min/max coordinates on the
+   sweep dimension and an interval treap over their spans.  Overlapping
+   shapes are still processed in the old `firstAbove` then `firstBelow`
+   traversal order, so the overlapping limits and therefore the created
+   vertices and edges are unchanged.
+
+The survivor order, segment merge order and vertex/edge creation order are
+all preserved: the existing visibility-graph merge tests and the new comb
+route test pass, and 4000 random scenes (shapes, overlapping/nested boxes,
+pins and connectors) produce byte-identical routes before and after.
+
+Release profile timer (`OrthogGraph`) on the comb scene, Windows UCRT64:
+
+| shapes | baseline | after |
+|---:|---:|---:|
+| 300 short+tall pairs (shapes only) | 15 ms | 12 ms |
+| 1000 short+tall pairs (shapes only) | 131 ms | 52 ms |
+| 2000 short+tall pairs (shapes only) | — | 111 ms |
+| 4000 short+tall pairs (shapes only) | — | 239 ms |
+
+With the issue scene's connectors included, the `n = 1000` graph build went
+from 269 ms to 106 ms in the same local Release profile runs.  The benchmark
+`Comb` measures the shapes-only scene so that the timed transaction is
+dominated by `OrthogGraph` rather than by unrelated A*/nudging work.
+
 ## Notes on measuring
 
 * Run-to-run variation on a busy machine is around 5%.  Compare builds on the

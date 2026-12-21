@@ -772,28 +772,30 @@ public:
         : begin(b),
           finish(f),
           pos(p),
-          shapeSide(ss)
+          shapeSide(ss),
+          order(0)
     {
         COLA_ASSERT(begin < finish);
 
         if (bvi)
         {
-            vertInfs.insert(bvi);
+            insertVert(bvi);
         }
         if (fvi)
         {
-            vertInfs.insert(fvi);
+            insertVert(fvi);
         }
     }
     LineSegment(const double& bf, const double& p, VertInf *bfvi = nullptr)
         : begin(bf),
           finish(bf),
           pos(p),
-          shapeSide(false)
+          shapeSide(false),
+          order(0)
     {
         if (bfvi)
         {
-            vertInfs.insert(bfvi);
+            insertVert(bfvi);
         }
     }
 
@@ -837,11 +839,53 @@ public:
         return false;
     }
 
+    void insertVert(VertInf *vert)
+    {
+        std::pair<VertSet::iterator, bool> inserted = vertInfs.insert(vert);
+        if (!inserted.second)
+        {
+            return;
+        }
+        std::map<double, VertInf *>::iterator it = vertsByX.find(vert->point.x);
+        if (it == vertsByX.end())
+        {
+            vertsByX[vert->point.x] = vert;
+        }
+        else if (CmpVertInf()(vert, it->second))
+        {
+            it->second = vert;
+        }
+    }
+
+    VertInf *firstVertAtX(double x) const
+    {
+        std::map<double, VertInf *>::const_iterator it = vertsByX.find(x);
+        return (it != vertsByX.end()) ? it->second : nullptr;
+    }
+
+    void erasePrefixTo(VertSet::iterator endIt)
+    {
+        for (VertSet::iterator it = vertInfs.begin(); it != endIt; ++it)
+        {
+            std::map<double, VertInf *>::iterator found =
+                    vertsByX.find((*it)->point.x);
+            if ((found != vertsByX.end()) && (found->second == *it))
+            {
+                vertsByX.erase(found);
+            }
+        }
+        vertInfs.erase(vertInfs.begin(), endIt);
+    }
+
     void mergeVertInfs(const LineSegment& segment)
     {
         begin = std::min(begin, segment.begin);
         finish = std::max(finish, segment.finish);
-        vertInfs.insert(segment.vertInfs.begin(), segment.vertInfs.end());
+        for (VertSet::const_iterator v = segment.vertInfs.begin();
+                v != segment.vertInfs.end(); ++v)
+        {
+            insertVert(*v);
+        }
     }
 
     VertInf *beginVertInf(void) const
@@ -877,21 +921,14 @@ public:
 
     VertInf *commitPositionX(Router *router, double posX)
     {
-        VertInf *found = nullptr;
-        for (VertSet::iterator v = vertInfs.begin();
-                v != vertInfs.end(); ++v)
+        std::map<double, VertInf *>::const_iterator existing =
+                vertsByX.find(posX);
+        if (existing != vertsByX.end())
         {
-            if ((*v)->point.x == posX)
-            {
-                found = *v;
-                break;
-            }
+            return existing->second;
         }
-        if (!found)
-        {
-            found = new VertInf(router, dummyOrthogID, Point(posX, pos));
-            vertInfs.insert(found);
-        }
+        VertInf *found = new VertInf(router, dummyOrthogID, Point(posX, pos));
+        insertVert(found);
         return found;
     }
     // Set begin endpoint vertex if none has been assigned.
@@ -899,7 +936,7 @@ public:
     {
         if (vert)
         {
-            vertInfs.insert(vert);
+            insertVert(vert);
         }
 
         if (vertInfs.empty() ||
@@ -907,7 +944,7 @@ public:
         {
             if (begin != -DBL_MAX)
             {
-                vertInfs.insert(new
+                insertVert(new
                         VertInf(router, dummyOrthogID, Point(begin, pos)));
             }
         }
@@ -918,7 +955,7 @@ public:
     {
         if (vert)
         {
-            vertInfs.insert(vert);
+            insertVert(vert);
         }
 
         if (vertInfs.empty() ||
@@ -926,7 +963,7 @@ public:
         {
             if (finish != DBL_MAX)
             {
-                vertInfs.insert(new
+                insertVert(new
                         VertInf(router, dummyOrthogID, Point(finish, pos)));
             }
         }
@@ -1086,7 +1123,7 @@ public:
 
         // Adjust segment to remove processed portion.
         begin = vertLine.pos;
-        vertInfs.erase(vertInfs.begin(), restBegin);
+        erasePrefixTo(restBegin);
 
         return intersectionSet;
     }
@@ -1105,10 +1142,11 @@ public:
         }
         horiCommitBegin(router, vert);
 
-        for (VertSet::iterator v = vertInfs.begin();
-                v != vertInfs.end(); ++v)
+        VertInf *first = firstVertAtX(begin);
+        if (first)
         {
-            if ((*v)->point.x == begin)
+            for (VertSet::iterator v = vertInfs.find(first);
+                    (v != vertInfs.end()) && ((*v)->point.x == begin); ++v)
             {
                 vertLine.breakPoints.insert(PosVertInf(pos, *v,
                         getPosVertInfDirections(*v, YDIM)));
@@ -1130,10 +1168,11 @@ public:
         }
         horiCommitFinish(router, vert);
 
-        for (VertSet::iterator v = vertInfs.begin();
-                v != vertInfs.end(); ++v)
+        VertInf *first = firstVertAtX(finish);
+        if (first)
         {
-            if ((*v)->point.x == finish)
+            for (VertSet::iterator v = vertInfs.find(first);
+                    (v != vertInfs.end()) && ((*v)->point.x == finish); ++v)
             {
                 vertLine.breakPoints.insert(PosVertInf(pos, *v,
                         getPosVertInfDirections(*v, YDIM)));
@@ -1320,7 +1359,14 @@ public:
 
     VertSet vertInfs;
     BreakpointSet breakPoints;
+    // Insertion order while the segments are built; reset to list order by
+    // sort().  Used by HorizontalSegmentIndex and SegmentListWrapper.
+    size_t order;
 private:
+    // First vertex at each x coordinate, so finding a vertex at a position
+    // and adding breakpoints at an endpoint need not scan the whole set
+    // (Aksem #89).  Pointers remain valid when a LineSegment is copied.
+    std::map<double, VertInf *> vertsByX;
     // MSVC wants to generate the assignment operator and the default
     // constructor, but fails.  Therefore we declare them private and
     // don't implement them.
@@ -1333,169 +1379,847 @@ typedef std::list<LineSegment> SegmentList;
 class SegmentListWrapper
 {
     public:
+        SegmentListWrapper() : _nextOrder(0), _sorted(false) {}
+
         LineSegment *insert(LineSegment segment)
         {
             // Only segments on the same line (same pos) can overlap, and
             // both sweeps insert the segments of a line together, in one
             // batch of events at that position, with batches in increasing
-            // position (compare_events() sorts by pos first). So the
-            // segments that can overlap are those at the end of the list.
-            // Scanning the whole list would compare every horizontal segment
-            // found so far: segments² for the vertical sweep. A map of lists
-            // keyed by position (mjwybrow/adaptagrams#90) would find the line
-            // without relying on the insertion order, but allocates a node
-            // per line and needs a flat list kept in step with it for list()
-            // and sort().
+            // position (compare_events() sorts by pos first).
             //
-            // The scan runs forward from the line's first segment, merging
-            // each overlapping segment into the one that survives (the last
-            // such segment in list order).  The merged segment spans their
-            // union and holds all their vertices (see visibilityGraphMerges.cpp).
-            //
-            // If a segment were inserted after a line of greater position,
-            // the assertion fails in debug builds. In release builds it
-            // isn't merged with the segments of its line inserted before
-            // that other line, so the graph gets overlapping segments
-            // instead of one.
+            // Segments on one line are disjoint.  They are indexed by their
+            // begin so an insert only visits the segments it overlaps instead
+            // of every segment on the line (Aksem #89).  The surviving segment
+            // is still the last overlapping segment in insertion order, and
+            // it still spans the same union with the same vertex set, so the
+            // graph and its creation order stay identical
+            // (visibilityGraphMerges.cpp).
             COLA_ASSERT(_list.empty() || (_list.back().pos <= segment.pos));
-            SegmentList::iterator lineBegin = _list.end();
-            while ((lineBegin != _list.begin()) &&
-                    (std::prev(lineBegin)->pos == segment.pos))
+            COLA_ASSERT(!_sorted);
+
+            LineSegments* lineSegments = nullptr;
+            SegmentLines::iterator lineIt = _lines.find(segment.pos);
+            if (lineIt != _lines.end())
             {
-                --lineBegin;
+                lineSegments = &lineIt->second;
             }
 
-            SegmentList::iterator found = _list.end();
-            for (SegmentList::iterator curr = lineBegin;
-                    curr != _list.end(); ++curr)
+            if (lineSegments)
             {
-                if (curr->overlaps(segment))
+                std::vector<LineSegments::iterator> overlapping;
+                LineSegments::iterator after =
+                        lineSegments->upper_bound(segment.finish);
+                while (after != lineSegments->begin())
                 {
-                    if (found != _list.end())
+                    LineSegments::iterator candidate = std::prev(after);
+                    if (candidate->second->finish < segment.begin)
                     {
-                        // This is not the first segment that overlaps,
-                        // so we need to merge and then delete an existing
-                        // segment.
-                        curr->mergeVertInfs(*found);
-                        _list.erase(found);
-                        found = curr;
+                        break;
                     }
-                    else
+                    overlapping.push_back(candidate);
+                    after = candidate;
+                }
+
+                if (!overlapping.empty())
+                {
+                    std::vector<SegmentList::iterator> overlapIters;
+                    overlapIters.reserve(overlapping.size());
+                    for (size_t i = 0; i < overlapping.size(); ++i)
                     {
-                        // This is the first overlapping segment, so just
-                        // merge the new segment with this one.
-                        curr->mergeVertInfs(segment);
-                        found = curr;
+                        overlapIters.push_back(overlapping[i]->second);
                     }
+
+                    // The last overlapping segment in insertion order
+                    // survives.
+                    LineSegments::iterator survivorEntry = overlapping[0];
+                    for (size_t i = 1; i < overlapping.size(); ++i)
+                    {
+                        if (overlapping[i]->second->order >
+                                survivorEntry->second->order)
+                        {
+                            survivorEntry = overlapping[i];
+                        }
+                    }
+                    SegmentList::iterator survivor = survivorEntry->second;
+                    for (size_t i = 0; i < overlapIters.size(); ++i)
+                    {
+                        if (overlapIters[i] != survivor)
+                        {
+                            survivor->mergeVertInfs(*overlapIters[i]);
+                        }
+                    }
+                    survivor->mergeVertInfs(segment);
+
+                    while (!overlapping.empty())
+                    {
+                        lineSegments->erase(overlapping.back());
+                        overlapping.pop_back();
+                    }
+                    for (size_t i = 0; i < overlapIters.size(); ++i)
+                    {
+                        if (overlapIters[i] != survivor)
+                        {
+                            _list.erase(overlapIters[i]);
+                        }
+                    }
+                    (*lineSegments)[survivor->begin] = survivor;
+                    return &(*survivor);
                 }
             }
 
-            if (found == _list.end())
+            // Add this line.
+            _list.push_back(segment);
+            SegmentList::iterator newIt = std::prev(_list.end());
+            newIt->order = _nextOrder++;
+            if (!lineSegments)
             {
-                // Add this line.
-                _list.push_back(segment);
-                return &(_list.back());
+                _lines[segment.pos][newIt->begin] = newIt;
             }
-
-            return &(*found);
+            else
+            {
+                (*lineSegments)[newIt->begin] = newIt;
+            }
+            return &(*newIt);
         }
+
+        // Sorts the merged segments and assigns each its final list order.
+        // No inserts happen after sorting: intersecting segments with the
+        // orthogonal lines erases or updates them in place.
+        void sort(void)
+        {
+            _list.sort();
+            _lines.clear();
+            size_t order = 0;
+            for (SegmentList::iterator it = _list.begin();
+                    it != _list.end(); ++it)
+            {
+                it->order = order++;
+            }
+            _nextOrder = order;
+            _sorted = true;
+        }
+
+        void clear(void)
+        {
+            _list.clear();
+            _lines.clear();
+            _nextOrder = 0;
+            _sorted = false;
+        }
+
         SegmentList& list(void)
         {
             return _list;
         }
     private:
+        typedef std::map<double, SegmentList::iterator> LineSegments;
+        typedef std::map<double, LineSegments> SegmentLines;
+
         SegmentList _list;
+        SegmentLines _lines;
+        size_t _nextOrder;
+        bool _sorted;
 };
 
 
-// Given a router instance and a set of possible horizontal segments, and a
-// possible vertical visibility segment, compute and add edges to the
-// orthogonal visibility graph for all the visibility edges.
-static void intersectSegments(Router *router, SegmentList& segments,
-        LineSegment& vertLine)
+// Index of the horizontal segments while the horizontal sweep intersects
+// them with vertical visibility segments.  The old implementation scanned the
+// whole list for every vertical segment, so a line with many disjoint segments
+// made graph construction quadratic (Aksem #89).  Segments are grouped by
+// their line (pos), and each line is indexed by its x start.  Operations for
+// each vertical segment are still executed in the horizontal segments' list
+// order, preserving vertex/edge creation order.
+class HorizontalSegmentIndex
 {
-    // XXX: It seems that this case can sometimes occur... maybe when
-    // there are many overlapping rectangles.
-    //COLA_ASSERT(vertLine.beginVertInf() == nullptr);
-    //COLA_ASSERT(vertLine.finishVertInf() == nullptr);
-
-    COLA_ASSERT(!segments.empty());
-    for (SegmentList::iterator it = segments.begin(); it != segments.end(); )
-    {
-        LineSegment& horiLine = *it;
-
-        bool inVertSegRegion = ((vertLine.begin <= horiLine.pos) &&
-                                (vertLine.finish >= horiLine.pos));
-
-        if (vertLine.pos < horiLine.begin)
+    public:
+        explicit HorizontalSegmentIndex(SegmentList& segments)
+            : _segments(segments)
         {
-            // We've yet to reach this segment in the sweep, so ignore.
-            ++it;
-            continue;
-        }
-        else if (vertLine.pos == horiLine.begin)
-        {
-            if (inVertSegRegion)
+            size_t order = 0;
+            for (SegmentList::iterator it = _segments.begin();
+                    it != _segments.end(); ++it)
             {
-                horiLine.insertBreakpointsBegin(router, vertLine);
+                it->order = order;
+                _orderIters.push_back(it);
+                _linesByPos[it->pos][it->begin] = it;
+                _finishes.insert(std::make_pair(it->finish, order));
+                ++order;
             }
         }
-        else if (vertLine.pos == horiLine.finish)
+
+        void intersect(Router *router, LineSegment& vertLine)
         {
-            if (inVertSegRegion)
+            // XXX: It seems that this case can sometimes occur... maybe when
+            // there are many overlapping rectangles.
+            //COLA_ASSERT(vertLine.beginVertInf() == nullptr);
+            //COLA_ASSERT(vertLine.finishVertInf() == nullptr);
+
+            COLA_ASSERT(!_segments.empty());
+            const double x = vertLine.pos;
+            std::vector<Candidate> ops;
+
+            // Segments whose finish lies before x are finalized now, in
+            // list order, whichever vertical segment is processed first at x.
+            std::set<std::pair<double, size_t> >::iterator finishIt =
+                    _finishes.begin();
+            while ((finishIt != _finishes.end()) && (finishIt->first < x))
             {
-                // Add horizontal visibility segment.
-                horiLine.addEdgeHorizontal(router);
-
-                horiLine.insertBreakpointsFinish(router, vertLine);
-
-                size_t dim = XDIM; // x-dimension
-                horiLine.generateVisibilityEdgesFromBreakpointSet(router, dim);
-
-                // And we've now finished with the segment, so delete.
-                it = segments.erase(it);
-                continue;
+                const size_t order = finishIt->second;
+                SegmentList::iterator it = _orderIters[order];
+                finishIt = _finishes.erase(finishIt);
+                removeLineEntry(it, it->begin);
+                Candidate candidate;
+                candidate.order = order;
+                candidate.it = it;
+                candidate.finished = true;
+                ops.push_back(candidate);
             }
-        }
-        else if (vertLine.pos > horiLine.finish)
-        {
-            // Add horizontal visibility segment.
-            horiLine.addEdgeHorizontal(router);
 
-            size_t dim = XDIM; // x-dimension
-            horiLine.generateVisibilityEdgesFromBreakpointSet(router, dim);
-
-            // We've now swept past this horizontal segment, so delete.
-            it = segments.erase(it);
-            continue;
-        }
-        else
-        {
-            COLA_ASSERT(vertLine.pos > horiLine.begin);
-            COLA_ASSERT(vertLine.pos < horiLine.finish);
-
-            if (inVertSegRegion)
+            // Active horizontal segments on the lines crossed by vertLine.
+            // A line holds disjoint segments, so at most one contains x.
+            for (SegmentLines::iterator lineIt =
+                    _linesByPos.lower_bound(vertLine.begin);
+                    (lineIt != _linesByPos.end()) &&
+                    (lineIt->first <= vertLine.finish); ++lineIt)
             {
-                // Add horizontal visibility segment.
-                VertSet intersectionVerts =
-                        horiLine.addEdgeHorizontalTillIntersection(
-                            router, vertLine);
-
-                for (VertSet::iterator v = intersectionVerts.begin();
-                        v != intersectionVerts.end(); ++v)
+                LineSegments& lineSegments = lineIt->second;
+                LineSegments::iterator xIt = lineSegments.upper_bound(x);
+                if (xIt == lineSegments.begin())
                 {
-                    vertLine.breakPoints.insert(PosVertInf(horiLine.pos, *v,
-                            getPosVertInfDirections(*v, YDIM)));
+                    continue;
+                }
+                --xIt;
+                SegmentList::iterator it = xIt->second;
+                if (it->finish >= x)
+                {
+                    Candidate candidate;
+                    candidate.order = it->order;
+                    candidate.it = it;
+                    candidate.finished = false;
+                    ops.push_back(candidate);
+                }
+            }
+
+            std::sort(ops.begin(), ops.end(), CandidateOrder());
+
+            for (size_t i = 0; i < ops.size(); ++i)
+            {
+                SegmentList::iterator it = ops[i].it;
+                LineSegment& horiLine = *it;
+
+                if (ops[i].finished)
+                {
+                    // Add horizontal visibility segment and delete it.
+                    horiLine.addEdgeHorizontal(router);
+                    horiLine.generateVisibilityEdgesFromBreakpointSet(router,
+                            XDIM);
+                    _segments.erase(it);
+                    continue;
+                }
+
+                const bool inVertSegRegion =
+                        ((vertLine.begin <= horiLine.pos) &&
+                         (vertLine.finish >= horiLine.pos));
+
+                if (x == horiLine.begin)
+                {
+                    if (inVertSegRegion)
+                    {
+                        horiLine.insertBreakpointsBegin(router, vertLine);
+                    }
+                }
+                else if (x == horiLine.finish)
+                {
+                    if (inVertSegRegion)
+                    {
+                        const double oldBegin = horiLine.begin;
+                        const double oldFinish = horiLine.finish;
+                        // Add horizontal visibility segment.
+                        horiLine.addEdgeHorizontal(router);
+
+                        horiLine.insertBreakpointsFinish(router, vertLine);
+
+                        horiLine.generateVisibilityEdgesFromBreakpointSet(
+                                router, XDIM);
+
+                        // And we've now finished with the segment, so delete.
+                        eraseSegment(it, oldBegin, oldFinish);
+                    }
+                }
+                else if (x > horiLine.finish)
+                {
+                    const double oldBegin = horiLine.begin;
+                    const double oldFinish = horiLine.finish;
+                    // Add horizontal visibility segment.
+                    horiLine.addEdgeHorizontal(router);
+                    horiLine.generateVisibilityEdgesFromBreakpointSet(router,
+                            XDIM);
+
+                    // We've now swept past this horizontal segment, delete.
+                    eraseSegment(it, oldBegin, oldFinish);
+                }
+                else
+                {
+                    COLA_ASSERT(x > horiLine.begin);
+                    COLA_ASSERT(x < horiLine.finish);
+
+                    if (inVertSegRegion)
+                    {
+                        const double oldBegin = horiLine.begin;
+                        // Add horizontal visibility segment.
+                        VertSet intersectionVerts =
+                                horiLine.addEdgeHorizontalTillIntersection(
+                                    router, vertLine);
+                        updateLineEntry(it, oldBegin);
+
+                        for (VertSet::iterator v =
+                                intersectionVerts.begin();
+                                v != intersectionVerts.end(); ++v)
+                        {
+                            vertLine.breakPoints.insert(PosVertInf(
+                                    horiLine.pos, *v,
+                                    getPosVertInfDirections(*v, YDIM)));
+                        }
+                    }
+                }
+            }
+
+            // Split breakPoints set into visibility segments.
+            vertLine.generateVisibilityEdgesFromBreakpointSet(router, YDIM);
+        }
+
+        void finalizeRemaining(Router *router)
+        {
+            for (SegmentList::iterator it = _segments.begin();
+                    it != _segments.end(); )
+            {
+                LineSegment& horiLine = *it;
+                horiLine.addEdgeHorizontal(router);
+                horiLine.generateVisibilityEdgesFromBreakpointSet(router,
+                        XDIM);
+                it = _segments.erase(it);
+            }
+            _linesByPos.clear();
+            _finishes.clear();
+            _orderIters.clear();
+        }
+
+    private:
+        struct Candidate
+        {
+            size_t order;
+            SegmentList::iterator it;
+            bool finished;
+        };
+        struct CandidateOrder
+        {
+            bool operator()(const Candidate& lhs, const Candidate& rhs) const
+            {
+                return lhs.order < rhs.order;
+            }
+        };
+        typedef std::map<double, SegmentList::iterator> LineSegments;
+        typedef std::map<double, LineSegments> SegmentLines;
+
+        void removeLineEntry(SegmentList::iterator it, double beginKey)
+        {
+            SegmentLines::iterator lineIt = _linesByPos.find(it->pos);
+            if (lineIt == _linesByPos.end())
+            {
+                return;
+            }
+            lineIt->second.erase(beginKey);
+            if (lineIt->second.empty())
+            {
+                _linesByPos.erase(lineIt);
+            }
+        }
+
+        void eraseSegment(SegmentList::iterator it, double oldBegin,
+                double oldFinish)
+        {
+            removeLineEntry(it, oldBegin);
+            _finishes.erase(std::make_pair(oldFinish, it->order));
+            _segments.erase(it);
+        }
+
+        void updateLineEntry(SegmentList::iterator it, double oldBegin)
+        {
+            SegmentLines::iterator lineIt = _linesByPos.find(it->pos);
+            if (lineIt == _linesByPos.end())
+            {
+                _linesByPos[it->pos][it->begin] = it;
+                return;
+            }
+            lineIt->second.erase(oldBegin);
+            lineIt->second[it->begin] = it;
+        }
+
+        SegmentList& _segments;
+        SegmentLines _linesByPos;
+        std::set<std::pair<double, size_t> > _finishes;
+        std::vector<SegmentList::iterator> _orderIters;
+};
+
+
+// Index of the active shape nodes in a scanline for the visibility graph
+// sweeps.  The old findFirstPointAboveAndBelow(), firstPointAbove/Below() and
+// isInsideShape() walked the whole scanline for every shape/connection point
+// event, which is quadratic in scenes with many shapes (Aksem #89).
+//
+// The index keeps the active shapes' min/max coordinates on the sweep
+// dimension and an interval treap over their spans.  Queries reproduce the
+// old results, including the traversal order used to update the overlapping
+// limits in findFirstPointAboveAndBelow().
+class ScanlineShapeIndex
+{
+    public:
+        explicit ScanlineShapeIndex(size_t dim)
+            : _dim(dim),
+              _root(nullptr)
+        {
+        }
+
+        ~ScanlineShapeIndex()
+        {
+            deleteTree(_root);
+        }
+
+        void insertShape(Node *node)
+        {
+            if (!node->v)
+            {
+                return;
+            }
+            _minByCoord[node->min[_dim]].insert(node);
+            _maxByCoord[node->max[_dim]].insert(node);
+            insertInterval(_root, node);
+        }
+
+        void removeShape(Node *node)
+        {
+            if (!node->v)
+            {
+                return;
+            }
+            eraseCoord(_minByCoord, node->min[_dim], node);
+            eraseCoord(_maxByCoord, node->max[_dim], node);
+            eraseInterval(_root, node);
+        }
+
+        double firstPointAbove(Node *point)
+        {
+            const size_t altDim = (_dim + 1) % 2;
+            std::map<double, std::set<const Node *> >::iterator it =
+                    _maxByCoord.upper_bound(point->pos);
+            while (it != _maxByCoord.begin())
+            {
+                --it;
+                const std::set<const Node *>& bucket = it->second;
+                for (std::set<const Node *>::const_iterator curr =
+                        bucket.begin(); curr != bucket.end(); ++curr)
+                {
+                    if (!CmpNodePos()(*curr, point))
+                    {
+                        continue;
+                    }
+                    const bool inLineWithEdge =
+                            (point->min[altDim] == (*curr)->min[altDim]) ||
+                            (point->min[altDim] == (*curr)->max[altDim]);
+                    if (!inLineWithEdge)
+                    {
+                        return it->first;
+                    }
+                }
+            }
+            return -DBL_MAX;
+        }
+
+        double firstPointBelow(Node *point)
+        {
+            const size_t altDim = (_dim + 1) % 2;
+            std::map<double, std::set<const Node *> >::iterator it =
+                    _minByCoord.lower_bound(point->pos);
+            while (it != _minByCoord.end())
+            {
+                const std::set<const Node *>& bucket = it->second;
+                for (std::set<const Node *>::const_iterator curr =
+                        bucket.begin(); curr != bucket.end(); ++curr)
+                {
+                    if (!CmpNodePos()(point, *curr))
+                    {
+                        continue;
+                    }
+                    const bool inLineWithEdge =
+                            (point->min[altDim] == (*curr)->min[altDim]) ||
+                            (point->min[altDim] == (*curr)->max[altDim]);
+                    if (!inLineWithEdge)
+                    {
+                        return it->first;
+                    }
+                }
+                ++it;
+            }
+            return DBL_MAX;
+        }
+
+        bool isInsideShape(Node *point) const
+        {
+            return stabStrict(_root, point->pos);
+        }
+
+        void findFirstPointAboveAndBelow(Node *v, const double linePos,
+                double& firstAbovePos, double& firstBelowPos,
+                double& lastAbovePos, double& lastBelowPos) const
+        {
+            firstAbovePos = -DBL_MAX;
+            firstBelowPos = DBL_MAX;
+            lastAbovePos = v->max[_dim];
+            lastBelowPos = v->min[_dim];
+
+            // Largest max coordinate <= v's min coordinate, excluding v.
+            std::map<double, std::set<const Node *> >::const_iterator maxIt =
+                    _maxByCoord.upper_bound(v->min[_dim]);
+            while (maxIt != _maxByCoord.begin())
+            {
+                --maxIt;
+                for (std::set<const Node *>::const_iterator curr =
+                        maxIt->second.begin(); curr != maxIt->second.end();
+                        ++curr)
+                {
+                    if (*curr != v)
+                    {
+                        firstAbovePos = maxIt->first;
+                        break;
+                    }
+                }
+                if (firstAbovePos != -DBL_MAX)
+                {
+                    break;
+                }
+            }
+
+            // Smallest min coordinate >= v's max coordinate, excluding v.
+            std::map<double, std::set<const Node *> >::const_iterator minIt =
+                    _minByCoord.lower_bound(v->max[_dim]);
+            while (minIt != _minByCoord.end())
+            {
+                for (std::set<const Node *>::const_iterator curr =
+                        minIt->second.begin(); curr != minIt->second.end();
+                        ++curr)
+                {
+                    if (*curr != v)
+                    {
+                        firstBelowPos = minIt->first;
+                        break;
+                    }
+                }
+                if (firstBelowPos != DBL_MAX)
+                {
+                    break;
+                }
+                ++minIt;
+            }
+
+            // Overlapping shapes, in the same order as walking the scanline's
+            // firstAbove chain then its firstBelow chain.
+            std::vector<Node *> overlaps;
+            collectOverlaps(_root, v->min[_dim], v->max[_dim], overlaps);
+            for (size_t i = 0; i < overlaps.size(); )
+            {
+                if (overlaps[i] == v)
+                {
+                    overlaps.erase(overlaps.begin() + i);
+                }
+                else
+                {
+                    ++i;
+                }
+            }
+            OverlapOrder order(v);
+            std::sort(overlaps.begin(), overlaps.end(), order);
+
+            const size_t altDim = (_dim + 1) % 2;
+            for (size_t i = 0; i < overlaps.size(); ++i)
+            {
+                Node *curr = overlaps[i];
+                const bool eventsAtSamePos =
+                        (((linePos == v->max[altDim]) &&
+                          (linePos == curr->max[altDim])) ||
+                         ((linePos == v->min[altDim]) &&
+                          (linePos == curr->min[altDim])));
+                if (eventsAtSamePos)
+                {
+                    continue;
+                }
+                if (v->isShapeInShape(curr))
+                {
+                    lastAbovePos = std::max(curr->max[_dim], lastAbovePos);
+                    lastBelowPos = std::min(curr->min[_dim], lastBelowPos);
+                }
+                else
+                {
+                    lastAbovePos = std::min(curr->min[_dim], lastAbovePos);
+                    lastBelowPos = std::max(curr->max[_dim], lastBelowPos);
                 }
             }
         }
-        ++it;
-    }
 
-    // Split breakPoints set into visibility segments.
-    size_t dimension = YDIM; // y-dimension
-    vertLine.generateVisibilityEdgesFromBreakpointSet(router, dimension);
-}
+    private:
+        struct IntervalNode
+        {
+            IntervalNode(Node *s, double startCoord, double finishCoord,
+                    uint64_t prio)
+                : shape(s),
+                  start(startCoord),
+                  finish(finishCoord),
+                  maxEnd(finishCoord),
+                  minStart(startCoord),
+                  priority(prio),
+                  left(nullptr),
+                  right(nullptr)
+            {
+            }
+
+            Node *shape;
+            double start;
+            double finish;
+            double maxEnd;
+            double minStart;
+            uint64_t priority;
+            IntervalNode *left;
+            IntervalNode *right;
+        };
+
+        struct OverlapOrder
+        {
+            explicit OverlapOrder(const Node *self)
+                : self(self)
+            {
+            }
+
+            bool operator()(const Node *lhs, const Node *rhs) const
+            {
+                const bool lhsAbove = CmpNodePos()(lhs, self);
+                const bool rhsAbove = CmpNodePos()(rhs, self);
+                if (lhsAbove != rhsAbove)
+                {
+                    return lhsAbove;
+                }
+                if (lhsAbove)
+                {
+                    // firstAbove is walked from nearest to furthest.
+                    return CmpNodePos()(rhs, lhs);
+                }
+                return CmpNodePos()(lhs, rhs);
+            }
+
+            const Node *self;
+        };
+
+        static void eraseCoord(
+                std::map<double, std::set<const Node *> >& coords,
+                double coord, const Node *node)
+        {
+            std::map<double, std::set<const Node *> >::iterator it =
+                    coords.find(coord);
+            if (it == coords.end())
+            {
+                return;
+            }
+            it->second.erase(node);
+            if (it->second.empty())
+            {
+                coords.erase(it);
+            }
+        }
+
+        bool lessNode(const Node *lhs, const Node *rhs) const
+        {
+            if (lhs->min[_dim] != rhs->min[_dim])
+            {
+                return lhs->min[_dim] < rhs->min[_dim];
+            }
+            return std::less<const Node *>()(lhs, rhs);
+        }
+
+        static uint64_t hashPriority(const Node *node)
+        {
+            uint64_t x = (uint64_t)(uintptr_t)node;
+            x += 0x9e3779b97f4a7c15ULL;
+            x = (x ^ (x >> 30)) * 0xbf58476d1ce4e5b9ULL;
+            x = (x ^ (x >> 27)) * 0x94d049bb133111ebULL;
+            return x ^ (x >> 31);
+        }
+
+        void pull(IntervalNode *node) const
+        {
+            node->maxEnd = node->finish;
+            node->minStart = node->start;
+            if (node->left)
+            {
+                node->maxEnd = std::max(node->maxEnd, node->left->maxEnd);
+                node->minStart = std::min(node->minStart,
+                        node->left->minStart);
+            }
+            if (node->right)
+            {
+                node->maxEnd = std::max(node->maxEnd, node->right->maxEnd);
+                node->minStart = std::min(node->minStart,
+                        node->right->minStart);
+            }
+        }
+
+        void split(IntervalNode *node, Node *shape, IntervalNode *&left,
+                IntervalNode *&right)
+        {
+            if (!node)
+            {
+                left = right = nullptr;
+                return;
+            }
+            if (lessNode(node->shape, shape))
+            {
+                split(node->right, shape, node->right, right);
+                left = node;
+                pull(left);
+            }
+            else
+            {
+                split(node->left, shape, left, node->left);
+                right = node;
+                pull(right);
+            }
+        }
+
+        void insertInterval(IntervalNode *&node, Node *shape)
+        {
+            if (!node)
+            {
+                node = new IntervalNode(shape, shape->min[_dim],
+                        shape->max[_dim], hashPriority(shape));
+                return;
+            }
+            const uint64_t priority = hashPriority(shape);
+            if (priority > node->priority)
+            {
+                IntervalNode *left = nullptr;
+                IntervalNode *right = nullptr;
+                split(node, shape, left, right);
+                node = new IntervalNode(shape, shape->min[_dim],
+                        shape->max[_dim], priority);
+                node->left = left;
+                node->right = right;
+                pull(node);
+                return;
+            }
+            if (lessNode(shape, node->shape))
+            {
+                insertInterval(node->left, shape);
+            }
+            else
+            {
+                insertInterval(node->right, shape);
+            }
+            pull(node);
+        }
+
+        IntervalNode *merge(IntervalNode *left, IntervalNode *right)
+        {
+            if (!left)
+            {
+                return right;
+            }
+            if (!right)
+            {
+                return left;
+            }
+            if (left->priority > right->priority)
+            {
+                left->right = merge(left->right, right);
+                pull(left);
+                return left;
+            }
+            right->left = merge(left, right->left);
+            pull(right);
+            return right;
+        }
+
+        void eraseInterval(IntervalNode *&node, Node *shape)
+        {
+            if (!node)
+            {
+                return;
+            }
+            if (node->shape == shape)
+            {
+                IntervalNode *old = node;
+                node = merge(node->left, node->right);
+                old->left = old->right = nullptr;
+                delete old;
+                return;
+            }
+            if (lessNode(shape, node->shape))
+            {
+                eraseInterval(node->left, shape);
+            }
+            else
+            {
+                eraseInterval(node->right, shape);
+            }
+            if (node)
+            {
+                pull(node);
+            }
+        }
+
+        void collectOverlaps(IntervalNode *node, double low, double high,
+                std::vector<Node *>& overlaps) const
+        {
+            if (!node || (node->maxEnd <= low) || (node->minStart >= high))
+            {
+                return;
+            }
+            if ((node->start < high) && (node->finish > low))
+            {
+                overlaps.push_back(node->shape);
+            }
+            collectOverlaps(node->left, low, high, overlaps);
+            collectOverlaps(node->right, low, high, overlaps);
+        }
+
+        bool stabStrict(IntervalNode *node, double position) const
+        {
+            if (!node || (node->maxEnd <= position) ||
+                    (node->minStart >= position))
+            {
+                return false;
+            }
+            if ((node->start < position) && (position < node->finish))
+            {
+                return true;
+            }
+            return stabStrict(node->left, position) ||
+                    stabStrict(node->right, position);
+        }
+
+        void deleteTree(IntervalNode *node)
+        {
+            if (!node)
+            {
+                return;
+            }
+            deleteTree(node->left);
+            deleteTree(node->right);
+            delete node;
+        }
+
+        size_t _dim;
+        std::map<double, std::set<const Node *> > _minByCoord;
+        std::map<double, std::set<const Node *> > _maxByCoord;
+        IntervalNode *_root;
+};
 
 
 // Processes an event for the vertical sweep used for computing the static
@@ -1504,7 +2228,8 @@ static void intersectSegments(Router *router, SegmentList& segments,
 // The first pass is adding the event to the scanline, the second is for
 // processing the event and the third for removing it from the scanline.
 static void processEventVert(Router *router, NodeSet& scanline,
-        SegmentListWrapper& segments, Event *e, unsigned int pass)
+        ScanlineShapeIndex& shapeIndex, SegmentListWrapper& segments,
+        Event *e, unsigned int pass)
 {
     Node *v = e->v;
 
@@ -1530,6 +2255,10 @@ static void processEventVert(Router *router, NodeSet& scanline,
             v->firstBelow = u;
             u->firstAbove = v;
         }
+        if ((pass == 1) && (e->type == Open))
+        {
+            shapeIndex.insertShape(v);
+        }
     }
 
     if (pass == 2)
@@ -1546,8 +2275,8 @@ static void processEventVert(Router *router, NodeSet& scanline,
             // As far as we can see.
             double minLimit, maxLimit;
             double minLimitMax, maxLimitMin;
-            v->findFirstPointAboveAndBelow(XDIM, lineY, minLimit, maxLimit,
-                    minLimitMax, maxLimitMin);
+            shapeIndex.findFirstPointAboveAndBelow(v, lineY, minLimit,
+                    maxLimit, minLimitMax, maxLimitMin);
 
             // Insert possible visibility segments.
             if (minLimitMax >= maxLimitMin)
@@ -1582,7 +2311,7 @@ static void processEventVert(Router *router, NodeSet& scanline,
                     // Shape corner:
                     VertInf *vI1 = new VertInf(router, dummyOrthogShapeID,
                                 Point(minShape, lineY));
-                    line->vertInfs.insert(vI1);
+                    line->insertVert(vI1);
                 }
                 if ((maxLimitMin < maxLimit) && (maxLimitMin <= maxShape))
                 {
@@ -1591,7 +2320,7 @@ static void processEventVert(Router *router, NodeSet& scanline,
                     // Shape corner:
                     VertInf *vI2 = new VertInf(router, dummyOrthogShapeID,
                                 Point(maxShape, lineY));
-                    line->vertInfs.insert(vI2);
+                    line->insertVert(vI2);
                 }
             }
         }
@@ -1602,9 +2331,9 @@ static void processEventVert(Router *router, NodeSet& scanline,
             Point& cp = centreVert->point;
 
             // As far as we can see.
-            double minLimit = v->firstPointAbove(XDIM);
-            double maxLimit = v->firstPointBelow(XDIM);
-            bool inShape = v->isInsideShape(XDIM);
+            double minLimit = shapeIndex.firstPointAbove(v);
+            double maxLimit = shapeIndex.firstPointBelow(v);
+            bool inShape = shapeIndex.isInsideShape(v);
 
             // Insert if we have visibility in that direction and the segment
             // length is greater than zero.
@@ -1638,11 +2367,11 @@ static void processEventVert(Router *router, NodeSet& scanline,
                     VertInf *cent = new VertInf(router, dummyOrthogID, cp);
                     if (line1)
                     {
-                        line1->vertInfs.insert(cent);
+                        line1->insertVert(cent);
                     }
                     if (line2)
                     {
-                        line2->vertInfs.insert(cent);
+                        line2->insertVert(cent);
                     }
                 }
             }
@@ -1670,6 +2399,7 @@ static void processEventVert(Router *router, NodeSet& scanline,
         }
         else  // if (e->type == Close)
         {
+            shapeIndex.removeShape(v);
             size_t result;
             result = scanline.erase(v);
             COLA_ASSERT(result == 1);
@@ -1686,7 +2416,8 @@ static void processEventVert(Router *router, NodeSet& scanline,
 // The first pass is adding the event to the scanline, the second is for
 // processing the event and the third for removing it from the scanline.
 static void processEventHori(Router *router, NodeSet& scanline,
-        SegmentListWrapper& segments, Event *e, unsigned int pass)
+        ScanlineShapeIndex& shapeIndex, SegmentListWrapper& segments,
+        Event *e, unsigned int pass)
 {
     Node *v = e->v;
 
@@ -1712,6 +2443,10 @@ static void processEventHori(Router *router, NodeSet& scanline,
             v->firstBelow = u;
             u->firstAbove = v;
         }
+        if ((pass == 1) && (e->type == Open))
+        {
+            shapeIndex.insertShape(v);
+        }
     }
 
     if (pass == 2)
@@ -1731,8 +2466,8 @@ static void processEventHori(Router *router, NodeSet& scanline,
             // maxLimitMin - maximal Y value above the shape
             double minLimitMax, maxLimitMin;
 
-            v->findFirstPointAboveAndBelow(YDIM, lineX, minLimit, maxLimit,
-                    minLimitMax, maxLimitMin);
+            shapeIndex.findFirstPointAboveAndBelow(v, lineX, minLimit,
+                    maxLimit, minLimitMax, maxLimitMin);
 
             if (minLimitMax >= maxLimitMin)
             {
@@ -1744,8 +2479,8 @@ static void processEventHori(Router *router, NodeSet& scanline,
                         Point(lineX, minShape));
                 VertInf *vI2 = new VertInf(router, dummyOrthogShapeID,
                         Point(lineX, maxShape));
-                line->vertInfs.insert(vI1);
-                line->vertInfs.insert(vI2);
+                line->insertVert(vI1);
+                line->insertVert(vI2);
             }
             else
             {
@@ -1757,7 +2492,7 @@ static void processEventHori(Router *router, NodeSet& scanline,
                     // Shape corner:
                     VertInf *vI1 = new VertInf(router, dummyOrthogShapeID,
                                 Point(lineX, minShape));
-                    line->vertInfs.insert(vI1);
+                    line->insertVert(vI1);
                 }
                 if ((maxLimitMin < maxLimit) && (maxLimitMin <= maxShape))
                 {
@@ -1767,7 +2502,7 @@ static void processEventHori(Router *router, NodeSet& scanline,
                     // Shape corner:
                     VertInf *vI2 = new VertInf(router, dummyOrthogShapeID,
                                 Point(lineX, maxShape));
-                    line->vertInfs.insert(vI2);
+                    line->insertVert(vI2);
                 }
             }
         }
@@ -1778,8 +2513,8 @@ static void processEventHori(Router *router, NodeSet& scanline,
             Point& cp = centreVert->point;
 
             // As far as we can see.
-            double minLimit = v->firstPointAbove(YDIM);
-            double maxLimit = v->firstPointBelow(YDIM);
+            double minLimit = shapeIndex.firstPointAbove(v);
+            double maxLimit = shapeIndex.firstPointBelow(v);
 
             // Insert if we have visibility in that direction and the segment
             // length is greater than zero.
@@ -1816,6 +2551,7 @@ static void processEventHori(Router *router, NodeSet& scanline,
         }
         else  // if (e->type == Close)
         {
+            shapeIndex.removeShape(v);
             size_t result;
             result = scanline.erase(v);
             COLA_ASSERT(result == 1);
@@ -2059,6 +2795,7 @@ extern void generateStaticOrthogonalVisGraph(Router *router)
     // entries to the scanline that might follow, before processing them.
     SegmentListWrapper segments;
     NodeSet scanline;
+    ScanlineShapeIndex shapeIndex(XDIM);
     double thisPos = (totalEvents > 0) ? events[0]->pos : 0;
     unsigned int posStartIndex = 0;
     unsigned int posFinishIndex = 0;
@@ -2078,7 +2815,7 @@ extern void generateStaticOrthogonalVisGraph(Router *router)
             {
                 for (unsigned j = posStartIndex; j < posFinishIndex; ++j)
                 {
-                    processEventVert(router, scanline, segments,
+                    processEventVert(router, scanline, shapeIndex, segments,
                             events[j], pass);
                 }
             }
@@ -2096,7 +2833,8 @@ extern void generateStaticOrthogonalVisGraph(Router *router)
         // Do the first sweep event handling -- building the correct
         // structure of the scanline.
         const int pass = 1;
-        processEventVert(router, scanline, segments, events[i], pass);
+        processEventVert(router, scanline, shapeIndex, segments, events[i],
+                pass);
     }
     COLA_ASSERT(scanline.size() == 0);
     for (unsigned i = 0; i < totalEvents; ++i)
@@ -2123,7 +2861,8 @@ extern void generateStaticOrthogonalVisGraph(Router *router)
         }
     }
 
-    segments.list().sort();
+    segments.sort();
+    HorizontalSegmentIndex horizontalSegments(segments.list());
     // DEBUG HELPER: here you can check horizontal lines, see `segments` variable
 
     // Set up the events for the horizontal sweep.
@@ -2196,10 +2935,11 @@ extern void generateStaticOrthogonalVisGraph(Router *router)
             (leftRoomPos != minEventPos))
     {
         LineSegment roomLine(-DBL_MAX, DBL_MAX, leftRoomPos);
-        intersectSegments(router, segments.list(), roomLine);
+        horizontalSegments.intersect(router, roomLine);
     }
 
     // Process the horizontal sweep -- creating vertical visibility edges.
+    ScanlineShapeIndex horizontalShapeIndex(YDIM);
     thisPos = (totalEvents > 0) ? events[0]->pos : 0;
     posStartIndex = 0;
     for (unsigned i = 0; i <= totalEvents; ++i)
@@ -2219,19 +2959,19 @@ extern void generateStaticOrthogonalVisGraph(Router *router)
                 for (unsigned j = posStartIndex; j < posFinishIndex; ++j)
                 {
                     // DEBUG HELPER: create vertical lines
-                    processEventHori(router, scanline, vertSegments,
-                            events[j], pass);
+                    processEventHori(router, scanline, horizontalShapeIndex,
+                            vertSegments, events[j], pass);
                 }
             }
 
             // Process the merged line segments.
-            vertSegments.list().sort();
+            vertSegments.sort();
             for (SegmentList::iterator curr = vertSegments.list().begin();
                     curr != vertSegments.list().end(); ++curr)
             {
-                intersectSegments(router, segments.list(), *curr);
+                horizontalSegments.intersect(router, *curr);
             }
-            vertSegments.list().clear();
+            vertSegments.clear();
 
             if (i == totalEvents)
             {
@@ -2246,7 +2986,8 @@ extern void generateStaticOrthogonalVisGraph(Router *router)
         // Do the first sweep event handling -- building the correct
         // structure of the scanline.
         const int pass = 1;
-        processEventHori(router, scanline, vertSegments, events[i], pass);
+        processEventHori(router, scanline, horizontalShapeIndex, vertSegments,
+                events[i], pass);
     }
     COLA_ASSERT(scanline.size() == 0);
     for (unsigned i = 0; i < totalEvents; ++i)
@@ -2260,23 +3001,12 @@ extern void generateStaticOrthogonalVisGraph(Router *router)
             (rightRoomPos != maxEventPos))
     {
         LineSegment roomLine(-DBL_MAX, DBL_MAX, rightRoomPos);
-        intersectSegments(router, segments.list(), roomLine);
+        horizontalSegments.intersect(router, roomLine);
     }
 
     // Add portions of horizontal lines that are after the final vertical
     // position we considered.
-    for (SegmentList::iterator it = segments.list().begin();
-            it != segments.list().end(); )
-    {
-        LineSegment& horiLine = *it;
-
-        horiLine.addEdgeHorizontal(router);
-
-        size_t dim = XDIM; // x-dimension
-        horiLine.generateVisibilityEdgesFromBreakpointSet(router, dim);
-
-        it = segments.list().erase(it);
-    }
+    horizontalSegments.finalizeRemaining(router);
 }
 
 
