@@ -43,6 +43,7 @@ JunctionRef::JunctionRef(Router *router, Point position, const unsigned int id)
       m_hidden_from_visibility_graph(false),
       m_preferred_orthogonal_dimension(-1)
 {
+    m_router->beginTransactionDeferral();
     // For Junctions we use a single non-exclusive pin.
     ShapeConnectionPin *pin = new Avoid::ShapeConnectionPin(this,
             Avoid::CONNECTIONPIN_CENTRE, ConnDirAll);
@@ -51,6 +52,7 @@ JunctionRef::JunctionRef(Router *router, Point position, const unsigned int id)
     m_connection_pins.insert(pin);
 
     m_router->addJunction(this);
+    m_router->endTransactionDeferral();
 }
 
 

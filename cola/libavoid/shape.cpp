@@ -39,7 +39,9 @@ namespace Avoid {
 ShapeRef::ShapeRef(Router *router, const Polygon& ply, const unsigned int id)
     : Obstacle(router, ply, id)
 {
+    m_router->beginTransactionDeferral();
     m_router->addShape(this);
+    m_router->endTransactionDeferral();
 }
 
 

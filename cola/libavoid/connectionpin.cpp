@@ -117,17 +117,18 @@ void ShapeConnectionPin::commonInitForShapeConnection(void)
     }
 
     m_router = m_shape->router();
+    m_router->beginTransactionDeferral();
     m_shape->addConnectionPin(this);
-    
+
     // Create a visibility vertex for this ShapeConnectionPin.
-    VertID id(m_shape->id(), kShapeConnectionPin, 
+    VertID id(m_shape->id(), kShapeConnectionPin,
             VertID::PROP_ConnPoint | VertID::PROP_ConnectionPin);
     m_vertex = new VertInf(m_router, id, this->position());
     m_vertex->visDirections = this->directions();
-    
+
     if (m_vertex->visDirections == ConnDirAll)
     {
-        // A pin with visibility in all directions is not exclusive 
+        // A pin with visibility in all directions is not exclusive
         // by default.
         m_exclusive = false;
     }
@@ -136,6 +137,7 @@ void ShapeConnectionPin::commonInitForShapeConnection(void)
     {
         vertexVisibility(m_vertex, nullptr, true, true);
     }
+    m_router->endTransactionDeferral();
 }
 
 
@@ -157,6 +159,7 @@ ShapeConnectionPin::ShapeConnectionPin(JunctionRef *junction,
 {
     COLA_ASSERT(m_junction != nullptr);
     m_router = m_junction->router();
+    m_router->beginTransactionDeferral();
 
     // An explicitly constructed centre pin replaces the automatic pin
     // created by the JunctionRef constructor (Aksem #145).
@@ -202,6 +205,7 @@ ShapeConnectionPin::ShapeConnectionPin(JunctionRef *junction,
         delete pin;
         m_router->removeObjectFromQueuedActions(pin);
     }
+    m_router->endTransactionDeferral();
 }
 
 

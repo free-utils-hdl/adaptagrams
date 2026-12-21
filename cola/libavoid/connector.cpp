@@ -100,10 +100,13 @@ ConnRef::ConnRef(Router *router, const ConnEnd& src, const ConnEnd& dst,
     m_id = m_router->assignId(id);
     m_route.clear();
 
-    // Set endpoint values.
-    setEndpoints(src, dst);
-
+    // Set endpoint values.  Defer processing until the connector is set up
+    // and the reroute flag exists, so transactions off cannot route a
+    // half-built connector (Aksem #87).
+    m_router->beginTransactionDeferral();
     m_reroute_flag_ptr = m_router->m_conn_reroute_flags.addConn(this);
+    setEndpoints(src, dst);
+    m_router->endTransactionDeferral();
 }
 
 
@@ -355,8 +358,11 @@ void ConnRef::common_updateEndPoint(const unsigned int type, ConnEnd connEnd)
 
 void ConnRef::setEndpoints(const ConnEnd& srcPoint, const ConnEnd& dstPoint)
 {
+    // Set both ends in one immediate transaction when transactions are off.
+    m_router->beginTransactionDeferral();
     m_router->modifyConnector(this, VertID::src, srcPoint);
     m_router->modifyConnector(this, VertID::tar, dstPoint);
+    m_router->endTransactionDeferral();
 }
 
 
