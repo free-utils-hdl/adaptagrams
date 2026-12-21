@@ -539,6 +539,41 @@ static double cost(ConnRef *lineRef, const double dist, VertInf *inf2,
         }
     }
 
+    // A junction splitting a connector can ask for its connectors to keep
+    // the split segment's orientation (JunctionRef::preferOrthogonalDimension).
+    // Penalise a first or last segment at such a junction that runs in the
+    // other dimension, without preventing it when the scene requires it.
+    if (isOrthogonal)
+    {
+        const auto orientationPenalty = [](VertInf *pin, VertInf *other)
+        {
+            if (pin == nullptr || other == nullptr ||
+                    !pin->id.isConnectionPin() ||
+                    other->id.isDummyPinHelper() ||
+                    pin->preferredOrthogonalDimension < 0)
+            {
+                return 0.0;
+            }
+            if ((pin->point.x == other->point.x) &&
+                    (pin->point.y == other->point.y))
+            {
+                return 0.0;
+            }
+            const bool vertical = (pin->point.x == other->point.x);
+            if (pin->preferredOrthogonalDimension == YDIM)
+            {
+                return vertical ? 0.0 : 1.0;
+            }
+            if (pin->preferredOrthogonalDimension == XDIM)
+            {
+                return vertical ? 1.0 : 0.0;
+            }
+            return 0.0;
+        };
+        result += orientationPenalty(inf2, inf3);
+        result += orientationPenalty(inf3, inf2);
+    }
+
     if (!router->isInCrossingPenaltyReroutingStage())
     {
         // Return here if we are not in the post-processing stage 

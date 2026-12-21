@@ -198,6 +198,9 @@ class AVOID_EXPORT JunctionRef : public Obstacle
         Point m_position;
         Point m_recommended_position;
         bool m_position_fixed;
+        // XDIM or YDIM when preferOrthogonalDimension() was called, -1
+        // otherwise.  Also copied to the pin vertices for cost().
+        int m_preferred_orthogonal_dimension;
 };
 
 
