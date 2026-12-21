@@ -524,6 +524,23 @@ void HyperedgeImprover::removeZeroLengthEdges(HyperedgeTreeNode *self,
             if (!edge->hasFixedRoute && edge->zeroLength())
             {
                 HyperedgeTreeNode *other = edge->followFrom(self);
+
+                // Keep zero-length edges that join a junction to a terminal
+                // leaf.  Removing such an edge merges the terminal into the
+                // junction and detaches its connector from the tree, so the
+                // connector keeps its old route when the junction moves away
+                // from (or onto) the terminal's pin (Aksem #77).
+                const bool selfIsTerminalLeaf =
+                        !self->junction && (self->edges.size() == 1);
+                const bool otherIsTerminalLeaf =
+                        !other->junction && (other->edges.size() == 1);
+                if ((self->junction && otherIsTerminalLeaf) ||
+                        (other->junction && selfIsTerminalLeaf))
+                {
+                    removeZeroLengthEdges(edge, self);
+                    continue;
+                }
+
                 HyperedgeTreeNode *target = nullptr;
                 HyperedgeTreeNode *source = nullptr;
                 if (other->junction && ! self->junction)

@@ -40,6 +40,7 @@ JunctionRef::JunctionRef(Router *router, Point position, const unsigned int id)
       m_position(position),
       m_recommended_position(position),
       m_position_fixed(false),
+      m_hidden_from_visibility_graph(false),
       m_preferred_orthogonal_dimension(-1)
 {
     // For Junctions we use a single non-exclusive pin.

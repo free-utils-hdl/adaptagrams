@@ -741,6 +741,19 @@ void MinimumTerminalSpanningTree::constructInterleaved(void)
         std::pop_heap(vHeap.begin(), vHeap.end(), vHeapCompare);
         vHeap.pop_back();
 
+        // Do not grow another branch out of a dummy pin helper that is
+        // already a terminal leaf in the tree: its other pins would lead
+        // back into the same terminal (Aksem #97).
+        if (u->id.isDummyPinHelper())
+        {
+            VertexNodeMap::iterator nodeIt = nodes.find(u);
+            if ((nodeIt != nodes.end()) &&
+                    (nodeIt->second->finalVertex != nullptr))
+            {
+                continue;
+            }
+        }
+
         // For each edge from this vertex...
         LayeredOrthogonalEdgeList edgeList = getOrthogonalEdgesFromVertex(u,
                 u->pathNext);

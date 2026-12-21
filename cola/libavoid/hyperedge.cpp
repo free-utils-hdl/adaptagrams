@@ -70,6 +70,106 @@ void HyperedgeRerouter::setRouter(Router *router)
     m_router = router;
 }
 
+
+// Keep the old junctions and their connectors out of the orthogonal
+// visibility graph while it is built for a transaction that reroutes their
+// hyperedges.  Otherwise their positions add lines to the graph and the new
+// tree depends on where the old junctions happened to be (Aksem #48).
+void HyperedgeRerouter::hideReroutedJunctionVisibility(void)
+{
+    restoreReroutedJunctionVisibility();
+
+    JunctionSet pending;
+    JunctionSet visited;
+    for (size_t i = 0; i < m_root_junction_vector.size(); ++i)
+    {
+        if ((i < m_dropped_vector.size()) && m_dropped_vector[i])
+        {
+            continue;
+        }
+        if (m_root_junction_vector[i])
+        {
+            pending.insert(m_root_junction_vector[i]);
+        }
+    }
+
+    std::set<unsigned int> junctionIds;
+    std::set<unsigned int> connectorIds;
+    while (!pending.empty())
+    {
+        JunctionSet::iterator it = pending.begin();
+        JunctionRef *junction = *it;
+        pending.erase(it);
+        if (!visited.insert(junction).second)
+        {
+            continue;
+        }
+        junctionIds.insert(junction->id());
+        m_visibility_hidden_junctions.push_back(junction);
+
+        ConnRefList connectors = junction->attachedConnectors();
+        for (ConnRefList::iterator curr = connectors.begin();
+                curr != connectors.end(); ++curr)
+        {
+            ConnRef *conn = *curr;
+            connectorIds.insert(conn->id());
+            std::pair<Obstacle *, Obstacle *> anchors =
+                    conn->endpointAnchors();
+            for (Obstacle *anchor : { anchors.first, anchors.second })
+            {
+                JunctionRef *next = dynamic_cast<JunctionRef *>(anchor);
+                if (next && (next != junction))
+                {
+                    pending.insert(next);
+                }
+            }
+        }
+    }
+
+    for (size_t i = 0; i < m_visibility_hidden_junctions.size(); ++i)
+    {
+        m_visibility_hidden_junctions[i]->m_hidden_from_visibility_graph = true;
+    }
+
+    if (m_router == nullptr)
+    {
+        return;
+    }
+    for (VertInf *v = m_router->vertices.connsBegin();
+            v != m_router->vertices.end(); v = v->lstNext)
+    {
+        const bool hideJunctionPin = v->id.isConnectionPin() &&
+                (junctionIds.count(v->id.objID) > 0);
+        const bool hideConnectorVertex =
+                v->id.isConnPt() && (connectorIds.count(v->id.objID) > 0);
+        if (!hideJunctionPin && !hideConnectorVertex)
+        {
+            continue;
+        }
+        m_visibility_hidden_vertices.push_back(
+                std::make_pair(v, v->visDirections));
+        v->visDirections = ConnDirNone;
+    }
+}
+
+
+void HyperedgeRerouter::restoreReroutedJunctionVisibility(void)
+{
+    for (std::vector<std::pair<VertInf *, ConnDirFlags> >::iterator curr =
+            m_visibility_hidden_vertices.begin();
+            curr != m_visibility_hidden_vertices.end(); ++curr)
+    {
+        curr->first->visDirections = curr->second;
+    }
+    m_visibility_hidden_vertices.clear();
+
+    for (size_t i = 0; i < m_visibility_hidden_junctions.size(); ++i)
+    {
+        m_visibility_hidden_junctions[i]->m_hidden_from_visibility_graph = false;
+    }
+    m_visibility_hidden_junctions.clear();
+}
+
 size_t HyperedgeRerouter::registerHyperedgeForRerouting(
         ConnEndList terminals)
 {

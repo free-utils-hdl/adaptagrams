@@ -189,6 +189,8 @@ class AVOID_EXPORT JunctionRef : public Obstacle
         friend class ShapeConnectionPin;
         friend class ConnEnd;
         friend class HyperedgeImprover;
+        friend class HyperedgeRerouter;
+        friend void generateStaticOrthogonalVisGraph(Router *router);
 
         void outputCode(FILE *fp) const;
         void setPosition(const Point& position);
@@ -198,9 +200,31 @@ class AVOID_EXPORT JunctionRef : public Obstacle
         Point m_position;
         Point m_recommended_position;
         bool m_position_fixed;
+        // Set while the orthogonal visibility graph is built for a
+        // transaction that reroutes this junction's hyperedge, so its old
+        // position does not add lines to the graph (Aksem #48).
+        bool m_hidden_from_visibility_graph;
         // XDIM or YDIM when preferOrthogonalDimension() was called, -1
         // otherwise.  Also copied to the pin vertices for cost().
         int m_preferred_orthogonal_dimension;
+};
+
+// Internal ordering for junctions in hyperedge structures, by stable id
+// rather than address, so results do not depend on heap layout (Aksem #76).
+struct CmpJunctionRefById
+{
+    bool operator()(const JunctionRef *lhs, const JunctionRef *rhs) const
+    {
+        if (lhs == nullptr)
+        {
+            return rhs != nullptr;
+        }
+        if (rhs == nullptr)
+        {
+            return false;
+        }
+        return lhs->id() < rhs->id();
+    }
 };
 
 

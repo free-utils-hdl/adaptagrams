@@ -179,6 +179,7 @@ set(NEW_TEST_CASES
     determinism
     fixedRoute
     hasValidRoute
+    hyperedgeImprovement
     hyperedgeObjectLists
     hyperedgeRerouterRegistrations
     hyperedgeRerouterRoutes

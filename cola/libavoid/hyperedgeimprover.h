@@ -31,6 +31,8 @@
 #include <set>
 #include <list>
 
+#include "libavoid/junction.h"
+
 
 namespace Avoid {
 
@@ -43,10 +45,11 @@ class ShiftSegment;
 class VertInf;
 
 typedef std::list<ShiftSegment *> ShiftSegmentList;
-typedef std::map<JunctionRef *, ShiftSegmentList> RootSegmentsMap;
-typedef std::map<JunctionRef *, HyperedgeTreeNode *>
+typedef std::map<JunctionRef *, ShiftSegmentList, CmpJunctionRefById>
+        RootSegmentsMap;
+typedef std::map<JunctionRef *, HyperedgeTreeNode *, CmpJunctionRefById>
         JunctionHyperedgeTreeNodeMap;
-typedef std::set<JunctionRef *> JunctionSet;
+typedef std::set<JunctionRef *, CmpJunctionRefById> JunctionSet;
 typedef std::list<ConnRef *> ConnRefList;
 typedef std::list<JunctionRef *> JunctionRefList;
 

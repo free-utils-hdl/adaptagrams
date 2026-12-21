@@ -35,6 +35,7 @@
 
 #include "libavoid/geomtypes.h"
 #include "libavoid/hyperedge.h"
+#include "libavoid/junction.h"
 
 //#define MAJOR_HYPEREDGE_IMPROVEMENT_DEBUG
 
@@ -54,9 +55,9 @@ class Router;
 struct HyperedgeTreeEdge;
 struct HyperedgeTreeNode;
 
-typedef std::map<JunctionRef *, HyperedgeTreeNode *>
+typedef std::map<JunctionRef *, HyperedgeTreeNode *, CmpJunctionRefById>
         JunctionHyperedgeTreeNodeMap;
-typedef std::set<JunctionRef *> JunctionSet;
+typedef std::set<JunctionRef *, CmpJunctionRefById> JunctionSet;
 typedef std::list<JunctionRef *> JunctionRefList;
 typedef std::list<ConnRef *> ConnRefList;
 
