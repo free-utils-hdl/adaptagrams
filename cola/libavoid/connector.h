@@ -416,18 +416,20 @@ class AVOID_EXPORT ConnRef
         //! @brief  Returns whether the connector has a valid route.
         //!
         //! A route is considered valid when the router was able to find
-        //! a path that avoids obstacles.  When no obstacle-avoiding
-        //! path can be found (e.g., when the source or destination
-        //! lies inside an obstacle, or when obstacles completely block
-        //! all paths), the router falls back to a direct straight-line
-        //! route between the endpoints, and this method will return
-        //! false.
+        //! a path that avoids obstacles and visits all of the connector's
+        //! checkpoints.  When no obstacle-avoiding path can be found (e.g.,
+        //! when the source or destination lies inside an obstacle, or when
+        //! obstacles completely block all paths), the router falls back to
+        //! a direct straight-line route between the endpoints and this
+        //! method returns false.  If a checkpoint cannot be reached it is
+        //! skipped and this method also returns false, even when the legs
+        //! before and after it found paths (Aksem #128).
         //!
         //! @note   The result is only meaningful after a call to
         //!         Router::processTransaction().
         //!
-        //! @return True if an obstacle-avoiding route was found,
-        //!         false if the route is a direct fallback.
+        //! @return True if a valid route through all checkpoints was found,
+        //!         false if the route is a fallback or skipped a checkpoint.
         //!
         bool hasValidRoute(void) const;
 
@@ -528,6 +530,10 @@ class AVOID_EXPORT ConnRef
         ConnEnd *m_dst_connend;
         std::vector<Checkpoint> m_checkpoints;
         std::vector<VertInf *> m_checkpoint_vertices;
+        // Extra bend points added beyond polyline checkpoints that need
+        // room to arrive from or depart towards a side with no vertex
+        // beyond it (Aksem #129).
+        std::vector<VertInf *> m_checkpoint_room_vertices;
 };
 
 

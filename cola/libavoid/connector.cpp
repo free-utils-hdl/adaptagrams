@@ -168,6 +168,13 @@ void ConnRef::detachFromRouter(void)
         delete m_checkpoint_vertices[i];
     }
     m_checkpoint_vertices.clear();
+    for (size_t i = 0; i < m_checkpoint_room_vertices.size(); ++i)
+    {
+        m_checkpoint_room_vertices[i]->removeFromGraph(true);
+        m_router->vertices.removeVertex(m_checkpoint_room_vertices[i]);
+        delete m_checkpoint_room_vertices[i];
+    }
+    m_checkpoint_room_vertices.clear();
 
     if (m_active)
     {
@@ -214,6 +221,13 @@ void ConnRef::setRoutingCheckpoints(const std::vector<Checkpoint>& checkpoints)
         delete m_checkpoint_vertices[i];
     }
     m_checkpoint_vertices.clear();
+    for (size_t i = 0; i < m_checkpoint_room_vertices.size(); ++i)
+    {
+        m_checkpoint_room_vertices[i]->removeFromGraph(true);
+        m_router->vertices.removeVertex(m_checkpoint_room_vertices[i]);
+        delete m_checkpoint_room_vertices[i];
+    }
+    m_checkpoint_room_vertices.clear();
 
     for (size_t i = 0; i < m_checkpoints.size(); ++i)
     {
@@ -1178,84 +1192,332 @@ bool ConnRef::generatePath(void)
     return true;
 }
 
+// True if the scene already has a vertex strictly on the given side of p.
+static bool hasVertexBeyondPoint(Router *router, const Point& p,
+        ConnDirFlags side)
+{
+    const double eps = VertInf::directionEpsilon;
+    for (VertInf *v = router->vertices.connsBegin(); v != router->vertices.end();
+            v = v->lstNext)
+    {
+        if (v->id == dummyOrthogID)
+        {
+            continue;
+        }
+        const Point& q = v->point;
+        if ((side & ConnDirUp) && (q.y < p.y - eps))
+        {
+            return true;
+        }
+        if ((side & ConnDirDown) && (q.y > p.y + eps))
+        {
+            return true;
+        }
+        if ((side & ConnDirLeft) && (q.x < p.x - eps))
+        {
+            return true;
+        }
+        if ((side & ConnDirRight) && (q.x > p.x + eps))
+        {
+            return true;
+        }
+    }
+    return false;
+}
+
+
+static Point pointBeyond(const Point& p, ConnDirFlags side, double gap)
+{
+    Point q = p;
+    if (side == ConnDirUp)
+    {
+        q.y -= gap;
+    }
+    else if (side == ConnDirDown)
+    {
+        q.y += gap;
+    }
+    else if (side == ConnDirLeft)
+    {
+        q.x -= gap;
+    }
+    else if (side == ConnDirRight)
+    {
+        q.x += gap;
+    }
+    return q;
+}
+
+
 void ConnRef::generateCheckpointsPath(std::vector<Point>& path,
         std::vector<VertInf *>& vertices)
 {
     std::vector<VertInf *> checkpoints = m_checkpoint_vertices;
     checkpoints.insert(checkpoints.begin(), src());
     checkpoints.push_back(dst());
-    
+
     path.clear();
     vertices.clear();
     path.push_back(src()->point);
     vertices.push_back(src());
- 
+
+    auto appendVertex = [&](VertInf *vertInf)
+    {
+        path.push_back(vertInf->point);
+        if (vertInf->id.isConnPt())
+        {
+            path.back().id = m_id;
+            path.back().vn = kUnassignedVertexNumber;
+        }
+        else
+        {
+            path.back().id = vertInf->id.objID;
+            path.back().vn = vertInf->id.vn;
+        }
+        vertices.push_back(vertInf);
+    };
+
+    // Appends the vertices after `origin` up to and including `target` to the
+    // accumulated path.  `pathlen` is target->pathLeadsBackTo(origin).
+    auto appendPath = [&](VertInf *origin, VertInf *target, int pathlen)
+    {
+        if (pathlen < 2)
+        {
+            return;
+        }
+        const size_t oldSize = path.size();
+        const size_t add = (size_t) (pathlen - 1);
+        path.resize(oldSize + add);
+        vertices.resize(oldSize + add);
+        VertInf *vertInf = target;
+        for (size_t k = 0; k < add; ++k)
+        {
+            const size_t index = oldSize + add - 1 - k;
+            path[index] = vertInf->point;
+            if (vertInf->id.isConnPt())
+            {
+                path[index].id = m_id;
+                path[index].vn = kUnassignedVertexNumber;
+            }
+            else
+            {
+                path[index].id = vertInf->id.objID;
+                path[index].vn = vertInf->id.vn;
+            }
+            vertices[index] = vertInf;
+            vertInf = vertInf->pathNext;
+        }
+        (void) origin;
+    };
+
+    auto addRoomVertex = [&](const Point& p) -> VertInf *
+    {
+        unsigned short vn = 1000;
+        VertID id(m_id, vn,
+                VertID::PROP_ConnPoint | VertID::PROP_ConnCheckpoint);
+        while (m_router->vertices.getVertexByID(id) != nullptr)
+        {
+            ++vn;
+            id = VertID(m_id, vn,
+                    VertID::PROP_ConnPoint | VertID::PROP_ConnCheckpoint);
+        }
+        VertInf *room = new VertInf(m_router, id, p);
+        // Polyline-only helper: keep it out of the orthogonal graph.
+        room->visDirections = ConnDirNone;
+        m_checkpoint_room_vertices.push_back(room);
+        vertexVisibility(room, nullptr, true, true);
+        return room;
+    };
+
+    auto removeRoomVertex = [&](VertInf *room)
+    {
+        std::vector<VertInf *>::iterator it =
+                std::find(m_checkpoint_room_vertices.begin(),
+                        m_checkpoint_room_vertices.end(), room);
+        if (it != m_checkpoint_room_vertices.end())
+        {
+            m_checkpoint_room_vertices.erase(it);
+        }
+        room->removeFromGraph(true);
+        m_router->vertices.removeVertex(room);
+        delete room;
+    };
+
+    const ConnDirFlags sides[4] = {
+            ConnDirUp, ConnDirDown, ConnDirLeft, ConnDirRight };
+
     size_t lastSuccessfulIndex = 0;
     for (size_t i = 1; i < checkpoints.size(); ++i)
     {
         VertInf *start = checkpoints[lastSuccessfulIndex];
         VertInf *end = checkpoints[i];
-        
+
+        const bool startIsCheckpoint = (lastSuccessfulIndex > 0);
+        const bool endIsCheckpoint = ((i + 1) < checkpoints.size());
+        const ConnDirFlags startDeparture = startIsCheckpoint ?
+                m_checkpoints[lastSuccessfulIndex - 1].departureDirections :
+                ConnDirAll;
+        ConnDirFlags endArrival = endIsCheckpoint ?
+                m_checkpoints[i - 1].arrivalDirections : ConnDirAll;
+
+        // For orthogonal routing an arrival from the same side as the only
+        // allowed departure would need a U-turn, which the A* search cannot
+        // make from the checkpoint.  Make the previous leg arrive from a
+        // compatible side when the departure has a single direction (#37).
+        if ((m_type == ConnType_Orthogonal) && endIsCheckpoint &&
+                (m_checkpoints[i - 1].departureDirections != ConnDirAll) &&
+                ((m_checkpoints[i - 1].departureDirections &
+                  (m_checkpoints[i - 1].departureDirections - 1)) == 0))
+        {
+            endArrival &= ~m_checkpoints[i - 1].departureDirections;
+        }
+
         // Handle checkpoint directions by disabling some visibility edges.
-        if (lastSuccessfulIndex > 0)
+        if (startIsCheckpoint && (startDeparture != ConnDirAll))
         {
-            Checkpoint& srcCP = m_checkpoints[lastSuccessfulIndex - 1];
-            if (srcCP.departureDirections != ConnDirAll)
-            {
-                start->setVisibleDirections(srcCP.departureDirections);
-            }
+            start->setVisibleDirections(startDeparture);
         }
-        if ((i + 1) < checkpoints.size())
+        if (endIsCheckpoint && (endArrival != ConnDirAll))
         {
-            Checkpoint& dstCP = m_checkpoints[i - 1];
-            if (dstCP.arrivalDirections != ConnDirAll)
-            {
-                end->setVisibleDirections(dstCP.arrivalDirections);
-            }
+            end->setVisibleDirections(endArrival);
         }
-        
+
         AStarPath aStar;
         // Route the connector
-        aStar.search(this, start, end, nullptr); 
+        aStar.search(this, start, end, nullptr);
 
         // Restore changes made for checkpoint visibility directions.
-        if (lastSuccessfulIndex > 0)
+        if (startIsCheckpoint)
         {
             start->setVisibleDirections(ConnDirAll);
         }
-        if ((i + 1) < checkpoints.size())
+        if (endIsCheckpoint)
         {
             end->setVisibleDirections(ConnDirAll);
         }
 
         if (m_router->transactionAborted())
+        {
             return;
+        }
+
+        int pathlen = end->pathLeadsBackTo(start);
+
+        if ((pathlen < 2) && (m_type == ConnType_PolyLine))
+        {
+            // A polyline checkpoint direction towards a side with nothing
+            // beyond it has no visible vertex to leave towards or arrive
+            // from.  Add a short room point beyond the checkpoint on the
+            // requested side and route the rest of the leg from/to it (#129).
+            const double configuredGap =
+                    m_router->routingParameter(idealNudgingDistance);
+            const double gap = (configuredGap > VertInf::directionEpsilon) ?
+                    configuredGap : 1.0;
+            bool routed = false;
+
+            if (startIsCheckpoint && (startDeparture != ConnDirAll))
+            {
+                for (size_t s = 0; s < 4 && !routed; ++s)
+                {
+                    if (!(startDeparture & sides[s]) ||
+                            hasVertexBeyondPoint(m_router, start->point,
+                            sides[s]))
+                    {
+                        continue;
+                    }
+                    Point roomPoint = pointBeyond(start->point, sides[s], gap);
+                    if ((roomPoint.x == start->point.x) &&
+                            (roomPoint.y == start->point.y))
+                    {
+                        continue;
+                    }
+                    VertInf *room = addRoomVertex(roomPoint);
+                    if (endIsCheckpoint && (endArrival != ConnDirAll))
+                    {
+                        end->setVisibleDirections(endArrival);
+                    }
+                    AStarPath roomSearch;
+                    roomSearch.search(this, room, end, nullptr);
+                    if (endIsCheckpoint && (endArrival != ConnDirAll))
+                    {
+                        end->setVisibleDirections(ConnDirAll);
+                    }
+                    if (m_router->transactionAborted())
+                    {
+                        removeRoomVertex(room);
+                        return;
+                    }
+                    int tailLen = end->pathLeadsBackTo(room);
+                    if (tailLen >= 2)
+                    {
+                        appendVertex(room);
+                        appendPath(room, end, tailLen);
+                        routed = true;
+                    }
+                    else
+                    {
+                        removeRoomVertex(room);
+                    }
+                }
+            }
+
+            if (!routed && endIsCheckpoint && (endArrival != ConnDirAll))
+            {
+                for (size_t s = 0; s < 4 && !routed; ++s)
+                {
+                    if (!(endArrival & sides[s]) ||
+                            hasVertexBeyondPoint(m_router, end->point,
+                            sides[s]))
+                    {
+                        continue;
+                    }
+                    Point roomPoint = pointBeyond(end->point, sides[s], gap);
+                    if ((roomPoint.x == end->point.x) &&
+                            (roomPoint.y == end->point.y))
+                    {
+                        continue;
+                    }
+                    VertInf *room = addRoomVertex(roomPoint);
+                    if (startIsCheckpoint && (startDeparture != ConnDirAll))
+                    {
+                        start->setVisibleDirections(startDeparture);
+                    }
+                    AStarPath roomSearch;
+                    roomSearch.search(this, start, room, nullptr);
+                    if (startIsCheckpoint && (startDeparture != ConnDirAll))
+                    {
+                        start->setVisibleDirections(ConnDirAll);
+                    }
+                    if (m_router->transactionAborted())
+                    {
+                        removeRoomVertex(room);
+                        return;
+                    }
+                    int headLen = room->pathLeadsBackTo(start);
+                    if (headLen >= 2)
+                    {
+                        appendPath(start, room, headLen);
+                        appendVertex(end);
+                        routed = true;
+                    }
+                    else
+                    {
+                        removeRoomVertex(room);
+                    }
+                }
+            }
+
+            if (routed)
+            {
+                lastSuccessfulIndex = i;
+                continue;
+            }
+        }
 
         // Process the path.
-        int pathlen = end->pathLeadsBackTo(start);
         if (pathlen >= 2)
         {
-            size_t prev_path_size = path.size();
-            path.resize(prev_path_size + (pathlen - 1));
-            vertices.resize(prev_path_size + (pathlen - 1));
-            VertInf *vertInf = end;
-            for (size_t index = path.size() - 1; index >= prev_path_size;
-                    --index)
-            {
-                path[index] = vertInf->point;
-                if (vertInf->id.isConnPt())
-                {
-                    path[index].id = m_id;
-                    path[index].vn = kUnassignedVertexNumber;
-                }
-                else
-                {
-                    path[index].id = vertInf->id.objID;
-                    path[index].vn = vertInf->id.vn;
-                }
-                vertices[index] = vertInf;
-                vertInf = vertInf->pathNext;
-            }
+            appendPath(start, end, pathlen);
             lastSuccessfulIndex = i;
         }
         else if (i + 1 == checkpoints.size())
@@ -1264,7 +1526,7 @@ void ConnRef::generateCheckpointsPath(std::vector<Point>& path,
             db_printf("Warning: Path not found...\n");
             m_needs_reroute_flag = true;
             m_has_valid_route = false;
-            
+
             path.push_back(dst()->point);
             vertices.push_back(dst());
 
@@ -1272,8 +1534,11 @@ void ConnRef::generateCheckpointsPath(std::vector<Point>& path,
         }
         else
         {
+            // The checkpoint was skipped; the route does not visit every
+            // checkpoint, so report it as invalid (#128).
+            m_has_valid_route = false;
             err_printf("Warning: skipping checkpoint for connector "
-                    "%d at (%g, %g).\n", (int) id(), 
+                    "%d at (%g, %g).\n", (int) id(),
                     checkpoints[i]->point.x, checkpoints[i]->point.y);
             fflush(stderr);
         }
@@ -1281,10 +1546,9 @@ void ConnRef::generateCheckpointsPath(std::vector<Point>& path,
     // Use topbit to differentiate between start and end point of connector.
     // They need unique IDs for nudging.
     unsigned int topbit = ((unsigned int) 1) << 31;
-    path[path.size() - 1].id = m_id | topbit; 
+    path[path.size() - 1].id = m_id | topbit;
     path[path.size() - 1].vn = kUnassignedVertexNumber;
 }
-
 
 void ConnRef::generateStandardPath(std::vector<Point>& path,
         std::vector<VertInf *>& vertices)

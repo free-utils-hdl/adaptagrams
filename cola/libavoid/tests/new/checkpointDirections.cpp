@@ -779,8 +779,9 @@ TEST(CheckpointRoomBeyondScene, EitherSideTakesTheShorterWay) {
 // connector from a pin that faces the bottom of the scene, and one that goes
 // around a shape on the bottom line, which can go above or below it at equal
 // cost. The scene is routed with the third connector's checkpoint departing
-// in any direction (diagram -1) and downwards (-2); the third connector is
-// orthogonal, which adds the room in -2, or polyline, which doesn't.
+// in any direction (diagram -1) and downwards (-2); both orthogonal and
+// polyline connectors add the room in -2 (polyline's room point is not in
+// the orthogonal graph, so the other orthogonal routes stay the same).
 class CheckpointRoomBeyondSceneOtherRoutes
         : public ::testing::TestWithParam<ConnType> {
 };
@@ -809,7 +810,7 @@ TEST_P(CheckpointRoomBeyondSceneOtherRoutes, StayTheSame) {
         withCheckpoint->setRoutingCheckpoints({ Checkpoint(Point(650, 200),
                 ConnDirAll, needsRoom ? ConnDirDown : ConnDirAll) });
         router.processTransaction();
-        const bool checked = needsRoom && (type == ConnType_Orthogonal);
+        const bool checked = needsRoom;
         LineReps markers;
         if (checked)
         {
@@ -826,12 +827,6 @@ TEST_P(CheckpointRoomBeyondSceneOtherRoutes, StayTheSame) {
         if (checked)
         {
             note += " withCheckpoint leaves it along the red arrow.";
-        }
-        else if (needsRoom)
-        {
-            note += " withCheckpoint is a polyline connector, which can't "
-                    "leave a checkpoint towards a side with nothing beyond "
-                    "it yet (#129): its route isn't checked.";
         }
         writeSvg(&router, note, &markers, needsRoom ? "-2" : "-1",
                 { { Point(500, 50), "fromPin" }, { Point(0, 150), "around" },
@@ -934,9 +929,8 @@ INSTANTIATE_TEST_SUITE_P(Penalties, CheckpointRoomBeyondSceneCrossingPenalty,
 // would change results elsewhere (another tree for a hyperedge, a way around
 // a cluster). The checkpoint lies on the bottom line of the scene and its
 // direction points into the scene, or it has a shape beyond it, or it
-// belongs to a polyline connector, which doesn't use the orthogonal graph,
-// or to a connector with a fixed route, which isn't routed.
-enum class NotNeeded { PointsIntoScene, ShapeBeyond, PolyLineConnector, FixedRoute };
+// belongs to a connector with a fixed route, which isn't routed.
+enum class NotNeeded { PointsIntoScene, ShapeBeyond, FixedRoute };
 
 class CheckpointRoomBeyondSceneNotNeeded
         : public ::testing::TestWithParam<NotNeeded> {
@@ -966,11 +960,6 @@ TEST_P(CheckpointRoomBeyondSceneNotNeeded, GraphStaysWithinTheScene) {
                     ConnDirDown) });
             break;
         }
-        case NotNeeded::PolyLineConnector:
-            conn->setRoutingType(ConnType_PolyLine);
-            conn->setRoutingCheckpoints({ Checkpoint(kCheckpoint, ConnDirDown,
-                    ConnDirDown) });
-            break;
         case NotNeeded::FixedRoute:
         {
             conn->setRoutingCheckpoints({ Checkpoint(kCheckpoint, ConnDirDown,
@@ -994,12 +983,6 @@ TEST_P(CheckpointRoomBeyondSceneNotNeeded, GraphStaysWithinTheScene) {
                     "towards one side, which the router finds no route for: "
                     "the diagonal is the fallback of #100. ";
             break;
-        case NotNeeded::PolyLineConnector:
-            route = "The connector is polyline, which can't use a checkpoint "
-                    "direction towards a side with nothing beyond it yet "
-                    "(#129): the route leaves out the checkpoint (red "
-                    "circle). ";
-            break;
         case NotNeeded::FixedRoute:
             route = "The connector has a fixed route. ";
             break;
@@ -1022,13 +1005,12 @@ TEST_P(CheckpointRoomBeyondSceneNotNeeded, GraphStaysWithinTheScene) {
 
 INSTANTIATE_TEST_SUITE_P(Checkpoints, CheckpointRoomBeyondSceneNotNeeded,
         ::testing::Values(NotNeeded::PointsIntoScene, NotNeeded::ShapeBeyond,
-                NotNeeded::PolyLineConnector, NotNeeded::FixedRoute),
+                NotNeeded::FixedRoute),
         [](const ::testing::TestParamInfo<NotNeeded>& info) {
             switch (info.param)
             {
                 case NotNeeded::PointsIntoScene: return std::string("PointsIntoScene");
                 case NotNeeded::ShapeBeyond: return std::string("ShapeBeyond");
-                case NotNeeded::PolyLineConnector: return std::string("PolyLineConnector");
                 default: return std::string("FixedRoute");
             }
         });
@@ -1135,3 +1117,89 @@ TEST(CheckpointRoomBeyondScene, NoRoomBeyondDoublePrecision) {
     };
     EXPECT_EQ(graphSize(true), graphSize(false));
 }
+
+// #37: with orthogonal routing, asking the route to depart the checkpoint
+// towards the right must not let the preceding leg arrive from the right (the
+// A* search cannot turn back along the same edge), and must not produce a
+// diagonal fallback segment.
+TEST(CheckpointDirectionConflict, OrthogonalDepartureUsesCompatibleArrival) {
+    const Point endpoints[2][2] = {
+        { Point(400, 400), Point(0, 0) },
+        { Point(400, 0), Point(0, 400) }
+    };
+    for (size_t c = 0; c < 2; ++c)
+    {
+        SCOPED_TRACE(c == 0 ? "src400x400" : "src400x0");
+        Router router(OrthogonalRouting);
+        ConnRef *conn = new ConnRef(&router, ConnEnd(endpoints[c][0]),
+                ConnEnd(endpoints[c][1]));
+        conn->setRoutingCheckpoints({ Checkpoint(kCheckpoint, ConnDirAll,
+                ConnDirRight) });
+        router.processTransaction();
+
+        LineReps markers;
+        addDirectionMarkers(markers, kCheckpoint, DirKind::Departure,
+                ConnDirRight);
+        writeSvg(&router, "Expected: the route is orthogonal and leaves the "
+                "checkpoint (red circle) towards the right, along the red "
+                "arrow.", &markers, c == 0 ? "-1" : "-2");
+        expectRouteUsesSide(conn, kCheckpoint, DirKind::Departure,
+                ConnDirRight);
+        EXPECT_TRUE(isOrthogonalRoute(conn->displayRoute()))
+                << routeToString(conn->displayRoute());
+    }
+}
+
+// #128: a route that cannot reach a checkpoint skips it, so it must not
+// report hasValidRoute() true.
+TEST(CheckpointSkipped, RouteReportsInvalid) {
+    Router router(OrthogonalRouting);
+    Rectangle below(Point(150, 200), Point(250, 300));
+    new ShapeRef(&router, below);
+    ConnRef *conn = new ConnRef(&router, ConnEnd(Point(0, 0)),
+            ConnEnd(Point(400, 0)));
+    conn->setRoutingCheckpoints({ Checkpoint(kCheckpoint, ConnDirDown,
+            ConnDirAll) });
+    router.processTransaction();
+
+    LineReps markers;
+    addDirectionMarkers(markers, kCheckpoint, DirKind::Arrival, ConnDirDown);
+    writeSvg(&router, "The checkpoint (red circle) must be entered from below, "
+            "which the shape below it blocks. Expected: the checkpoint is "
+            "skipped and hasValidRoute() is false.", &markers);
+    EXPECT_FALSE(conn->hasValidRoute());
+    Point before;
+    EXPECT_FALSE(routePointBefore(conn->displayRoute(), kCheckpoint, before))
+            << routeToString(conn->displayRoute());
+}
+
+// #129: with polyline routing, a checkpoint direction towards a side with
+// nothing beyond it must still be satisfied by adding room beyond the
+// checkpoint, for both departure and arrival.
+class CheckpointEmptySidePolyLine
+        : public ::testing::TestWithParam<DirKind> {
+};
+
+TEST_P(CheckpointEmptySidePolyLine, RouteUsesRequestedSide) {
+    const DirKind kind = GetParam();
+    Router router(PolyLineRouting);
+    ConnRef *conn = new ConnRef(&router, ConnEnd(Point(0, 0)),
+            ConnEnd(Point(400, 0)));
+    conn->setRoutingCheckpoints({ kind == DirKind::Arrival ?
+            Checkpoint(kCheckpoint, ConnDirDown, ConnDirAll) :
+            Checkpoint(kCheckpoint, ConnDirAll, ConnDirDown) });
+    router.processTransaction();
+
+    LineReps markers;
+    addDirectionMarkers(markers, kCheckpoint, kind, ConnDirDown);
+    writeSvg(&router, "Expected: the polyline route visits the checkpoint "
+            "(red circle) and uses the requested downward side, along the "
+            "red arrow, even though nothing lies below it.", &markers);
+    expectRouteUsesSide(conn, kCheckpoint, kind, ConnDirDown);
+}
+
+INSTANTIATE_TEST_SUITE_P(Kinds, CheckpointEmptySidePolyLine,
+        ::testing::Values(DirKind::Arrival, DirKind::Departure),
+        [](const ::testing::TestParamInfo<DirKind>& info) {
+            return kindName(info.param);
+        });
