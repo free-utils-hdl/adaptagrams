@@ -23,26 +23,40 @@
 #   instructions  instructions executed by the routing alone, counted by
 #                 valgrind --tool=callgrind. Nearly deterministic, so it shows
 #                 changes of well under 1% that wall time hides.
+#   memory-accesses
+#                 data reads and writes (Dr + Dw) executed by the routing
+#                 alone, from Callgrind's cache simulation. Deterministic and
+#                 independent of addresses and cache layout, so it catches
+#                 extra memory traffic without the layout noise of miss counts.
+#                 The CI check uses this measure.
+#   cache-misses  simulated data-cache read/write misses (D1mr + D1mw + DLmr +
+#                 DLmw) of the routing alone. Optional diagnostic only: even
+#                 with ASLR off, miss counts can shift by a few percent when
+#                 code or data layout changes without changing traffic, so it
+#                 is not used for the CI limit.
 #   heap          peak heap of the whole benchmark process, which routes the
 #                 workload once, from valgrind --tool=massif.
 #
 # Options:
-#   -m LIST   Measures, comma-separated: wall, instructions, heap (default
-#             all three).
+#   -m LIST   Measures, comma-separated: wall, instructions, memory-accesses,
+#             cache-misses, heap (default all except cache-misses).
 #   -f REGEX  Only the workloads matching REGEX (a Google Benchmark filter).
 #             List them with: libavoid_benchmarks --benchmark_list_tests.
 #   -r N      Wall-time rounds (default 5).
 #   -t PCT    Fail (exit 1) if a workload executes more than PCT percent more
-#             instructions in HEAD than in BASE.
+#             instructions, more than PCT percent more memory accesses, or (if
+#             cache-misses is selected) more than PCT percent more data-cache
+#             misses in HEAD than in BASE.
 #   -o FILE   Also write the table to FILE.
 #   -j N      Valgrind runs in parallel (default: number of CPUs).
 #
 # Exit status: 0, 1 if a workload is over the -t threshold, 2 on a usage or
 # build error.
 #
-# Needs CMake, a C++17 compiler, python3 and, for instructions and heap,
-# valgrind and setarch (util-linux), so Linux. Sources and builds are cached in build/bench-compare (override
-# with BENCH_COMPARE_CACHE); delete it to start over.
+# Needs CMake, a C++17 compiler, python3 and, for instructions, memory-accesses,
+# cache-misses and heap, valgrind and setarch (util-linux), so Linux. Sources
+# and builds are cached in build/bench-compare (override with
+# BENCH_COMPARE_CACHE); delete it to start over.
 
 set -euo pipefail
 
@@ -54,7 +68,7 @@ usage() {
 REPO=$(git rev-parse --show-toplevel)
 CACHE=${BENCH_COMPARE_CACHE:-$REPO/build/bench-compare}
 JOBS=$(nproc 2>/dev/null || echo 4)
-MEASURES=wall,instructions,heap
+MEASURES=wall,instructions,memory-accesses,heap
 FILTER=.
 ROUNDS=5
 THRESHOLD=
@@ -78,18 +92,24 @@ HEAD_REV=${2:-}
 has_measure() { [[ ",$MEASURES," == *",$1,"* ]]; }
 for m in ${MEASURES//,/ }; do
     case $m in
-        wall|instructions|heap) ;;
+        wall|instructions|memory-accesses|cache-misses|heap) ;;
         *) echo "unknown measure: $m" >&2; exit 2 ;;
     esac
 done
-if { has_measure instructions || has_measure heap; } &&
+if { has_measure instructions || has_measure memory-accesses ||
+        has_measure cache-misses || has_measure heap; } &&
         ! { command -v valgrind && command -v setarch; } >/dev/null; then
-    echo "valgrind and setarch are needed for instructions and heap (or pass -m wall)" >&2
+    echo "valgrind and setarch are needed for instructions, memory-accesses, cache-misses and heap (or pass -m wall)" >&2
     exit 2
 fi
-if [ -n "$THRESHOLD" ] && ! has_measure instructions; then
-    echo "-t needs the instructions measure" >&2
+if [ -n "$THRESHOLD" ] && ! has_measure instructions &&
+        ! has_measure memory-accesses && ! has_measure cache-misses; then
+    echo "-t needs instructions, memory-accesses or cache-misses" >&2
     exit 2
+fi
+cache_sim=0
+if has_measure memory-accesses || has_measure cache-misses; then
+    cache_sim=1
 fi
 
 # Prints the cola/libavoid directory of version $1 (a revision, or empty for
@@ -198,7 +218,15 @@ valgrind_run() {
     local tool_args=()
     case $tool in
         # Count only bench::route(), the routing; see benchmarks/bench.h.
-        callgrind) tool_args=(--callgrind-out-file="$prefix.out" "--toggle-collect=bench::route*") ;;
+        callgrind)
+            if [ "${cache_sim:-0}" = 1 ]; then
+                tool_args=(--cache-sim=yes --callgrind-out-file="$prefix.out"
+                    "--toggle-collect=bench::route*")
+            else
+                tool_args=(--callgrind-out-file="$prefix.out"
+                    "--toggle-collect=bench::route*")
+            fi
+            ;;
         massif) tool_args=(--massif-out-file="$prefix.out") ;;
     esac
     # Google Benchmark re-executes the program with ASLR off unless it is
@@ -211,7 +239,7 @@ valgrind_run() {
         { echo "valgrind --tool=$tool failed for $side $name, see $prefix.log" >&2; return 1; }
 }
 export -f valgrind_run exact_filter
-export base_exe head_exe OUT
+export base_exe head_exe OUT cache_sim
 
 run_valgrind() {
     local tool=$1
@@ -222,7 +250,10 @@ run_valgrind() {
         WORKLOADS_FILE="$OUT/workloads.txt" xargs -P "$JOBS" -L 1 bash -c \
             'mapfile -t WORKLOADS < "$WORKLOADS_FILE"; valgrind_run '"$tool"' "$0" "$1"'
 }
-has_measure instructions && { run_valgrind callgrind || exit 2; }
+if has_measure instructions || has_measure memory-accesses ||
+        has_measure cache-misses; then
+    run_valgrind callgrind || exit 2
+fi
 has_measure heap && { run_valgrind massif || exit 2; }
 
 # The table script exits with 1 if a workload is over the threshold, and
@@ -256,18 +287,44 @@ if 'wall' in measures:
                 if b.get('run_type', 'iteration') == 'iteration' and not b.get('error_occurred'):
                     wall[side].setdefault(b['name'], []).append(to_ms(b))
 
-def callgrind_ir(side, i):
+def callgrind_events(side, i):
     # With --toggle-collect, "totals" counts the routing only. Divide by the
     # iterations Google Benchmark ran (1 with --benchmark_min_time=1x).
     prefix = os.path.join(out, f'callgrind-{side}-{i}')
-    total = None
+    events = None
+    totals = None
     with open(prefix + '.out') as f:
         for line in f:
-            if line.startswith('totals:') or line.startswith('summary:'):
-                total = int(line.split()[1])
+            if line.startswith('events:'):
+                events = line.split()[1:]
+            elif line.startswith('totals:') or line.startswith('summary:'):
+                values = [int(v) for v in line.split()[1:]]
+                if events is None or len(values) != len(events):
+                    continue
+                totals = dict(zip(events, values))
     runs = load_json(prefix + '.json')['benchmarks']
     iterations = runs[0]['iterations'] if runs else 1
-    return None if total is None else total / iterations
+    if totals is None:
+        return None
+    return {name: value / iterations for name, value in totals.items()}
+
+def callgrind_ir(side, i):
+    events = callgrind_events(side, i)
+    return None if events is None else events.get('Ir')
+
+def callgrind_memory_accesses(side, i):
+    events = callgrind_events(side, i)
+    if events is None or 'Dr' not in events or 'Dw' not in events:
+        return None
+    return events['Dr'] + events['Dw']
+
+CACHE_MISS_EVENTS = ('D1mr', 'D1mw', 'DLmr', 'DLmw')
+
+def callgrind_cache_misses(side, i):
+    events = callgrind_events(side, i)
+    if events is None or not any(k in events for k in CACHE_MISS_EVENTS):
+        return None
+    return sum(events.get(k, 0) for k in CACHE_MISS_EVENTS)
 
 def massif_peak(side, i):
     peak = 0
@@ -314,11 +371,21 @@ if 'wall' in measures:
     header += ['Wall base', 'Wall head', 'Δ wall']
 if 'instructions' in measures:
     header += ['Instructions base', 'Instructions head', 'Δ instructions']
+if 'memory-accesses' in measures:
+    header += ['Memory accesses base', 'Memory accesses head', 'Δ memory accesses']
+if 'cache-misses' in measures:
+    header += ['Cache misses base', 'Cache misses head', 'Δ cache misses']
 if 'heap' in measures:
     header += ['Peak heap base', 'Peak heap head', 'Δ heap']
 
 rows = []
 over = []
+def check_over(name, d):
+    is_over = threshold is not None and d is not None and d > threshold
+    if is_over and name not in over:
+        over.append(name)
+    return is_over
+
 for i, name in enumerate(workloads):
     row = [f'`{name}`']
     if 'wall' in measures:
@@ -327,11 +394,23 @@ for i, name in enumerate(workloads):
     if 'instructions' in measures:
         b, h = callgrind_ir('base', i), callgrind_ir('head', i)
         d = delta(b, h)
-        is_over = threshold is not None and d is not None and d > threshold
-        if is_over:
-            over.append(name)
+        is_over = check_over(name, d)
         row += [f'{b / 1e6:,.1f} M' if b is not None else 'n/a',
                 f'{h / 1e6:,.1f} M' if h is not None else 'n/a',
+                fmt_delta(d, is_over)]
+    if 'memory-accesses' in measures:
+        b, h = callgrind_memory_accesses('base', i), callgrind_memory_accesses('head', i)
+        d = delta(b, h)
+        is_over = check_over(name, d)
+        row += [f'{b / 1e6:,.1f} M' if b is not None else 'n/a',
+                f'{h / 1e6:,.1f} M' if h is not None else 'n/a',
+                fmt_delta(d, is_over)]
+    if 'cache-misses' in measures:
+        b, h = callgrind_cache_misses('base', i), callgrind_cache_misses('head', i)
+        d = delta(b, h)
+        is_over = check_over(name, d)
+        row += [f'{b / 1e6:,.2f} M' if b is not None else 'n/a',
+                f'{h / 1e6:,.2f} M' if h is not None else 'n/a',
                 fmt_delta(d, is_over)]
     if 'heap' in measures:
         b, h = massif_peak('base', i), massif_peak('head', i)
@@ -355,16 +434,34 @@ if 'wall' in measures:
                  'Noisy on shared machines; not checked.')
 if 'instructions' in measures:
     notes.append('Instructions: executed by the routing (Router::processTransaction()), from Callgrind.')
+if 'memory-accesses' in measures:
+    notes.append('Memory accesses: data reads and writes (Dr + Dw) of the routing '
+                 '(Router::processTransaction()), from Callgrind --cache-sim=yes; '
+                 'independent of addresses and cache layout.')
+if 'cache-misses' in measures:
+    notes.append('Cache misses: simulated data-cache read and write misses '
+                 '(D1mr + D1mw + DLmr + DLmw) of the routing '
+                 '(Router::processTransaction()), from Callgrind --cache-sim=yes; '
+                 'optional diagnostic, sensitive to code/data layout.')
 if 'heap' in measures:
     notes.append('Peak heap: of the whole benchmark process routing the workload once, from Massif.')
 for n in notes:
     print(f'- {n}')
+checked = [m for m in ('instructions', 'memory-accesses', 'cache-misses') if m in measures]
 if threshold is not None:
     print()
     if over:
-        print(f'**{len(over)} workload(s) execute more than {threshold:g}% more instructions than the base.**')
+        if checked == ['instructions']:
+            print(f'**{len(over)} workload(s) execute more than {threshold:g}% more instructions than the base.**')
+        else:
+            what = ' or '.join(checked)
+            print(f'**{len(over)} workload(s) are more than {threshold:g}% over the base in {what}.**')
     else:
-        print(f'No workload executes more than {threshold:g}% more instructions than the base.')
+        if checked == ['instructions']:
+            print(f'No workload executes more than {threshold:g}% more instructions than the base.')
+        else:
+            what = ' or '.join(checked)
+            print(f'No workload is more than {threshold:g}% over the base in {what}.')
 sys.exit(1 if over else 0)
 EOF
 [ "$status" -le 1 ] || { echo "making the table failed" >&2; exit 2; }
