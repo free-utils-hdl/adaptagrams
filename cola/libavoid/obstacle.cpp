@@ -103,7 +103,8 @@ void Obstacle::setNewPoly(const Polygon& poly)
 {
     COLA_ASSERT(m_first_vert != nullptr);
     COLA_ASSERT(m_polygon.size() == poly.size());
-    
+
+    m_router->m_containsShapeBoxIndexDirty = true;
     m_polygon = poly;
     Polygon routingPoly = routingPolygon();
 
@@ -136,7 +137,9 @@ void Obstacle::setNewPoly(const Polygon& poly)
 void Obstacle::makeActive(void)
 {
     COLA_ASSERT(!m_active);
-    
+
+    m_router->m_containsShapeBoxIndexDirty = true;
+
     // Add to shapeRefs list.
     m_router_obstacles_pos = m_router->m_obstacles.insert(
             m_router->m_obstacles.begin(), this);
@@ -159,7 +162,9 @@ void Obstacle::makeActive(void)
 void Obstacle::makeInactive(void)
 {
     COLA_ASSERT(m_active);
-    
+
+    m_router->m_containsShapeBoxIndexDirty = true;
+
     // Remove from shapeRefs list.
     m_router->m_obstacles.erase(m_router_obstacles_pos);
 

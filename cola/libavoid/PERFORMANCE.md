@@ -330,6 +330,48 @@ from 269 ms to 106 ms in the same local Release profile runs.  The benchmark
 `Comb` measures the shapes-only scene so that the timed transaction is
 dominated by `OrthogGraph` rather than by unrelated A*/nudging work.
 
+## Memory-traffic check in `bench-compare.sh` (issue #70)
+
+The benchmarks CI job checked instructions only, so extra memory traffic that
+adds few instructions could pass.  `bench-compare.sh` now also reports data
+reads/writes (`memory-accesses` = `Dr + Dw` from Callgrind's cache
+simulation) and applies the same `-t` threshold to them.  Data accesses are
+deterministic and independent of addresses and cache layout, unlike simulated
+cache-miss counts: on `Comb/300`, a commit that changed only layout moved
+`D1mr + D1mw + DLmr + DLmw` by +2.79% while `Dr + Dw` moved +0.27% (and
+instructions +0.17%).  Simulated cache misses remain available with
+`-m ...,cache-misses` as an optional diagnostic, but CI checks
+`-m instructions,memory-accesses,wall`.  Reusing the same Callgrind run for
+both measures adds no extra Valgrind pass, and repeat runs of the same build
+give identical numbers.
+
+## Shape containment updates (issue #84)
+
+`Router::contains` is read only by the polyline visibility graph, so it (and
+the connector-vertex position index) is now skipped entirely for routers that
+do not allow polyline routing.  For polyline routers:
+
+- connector vertices are indexed by (x, y) in `VertInfList` so
+  `adjustContainsWithAdd()` visits only vertices in the added shape's bounding
+  box before calling `inPoly()`;
+- a reverse map of shape to contained vertices lets
+  `adjustContainsWithDel()` remove only that shape's relations;
+- active obstacle bounding boxes are kept in a treap for
+  `generateContains()`, so new pins/endpoints test only obstacles near the
+  point.
+
+The index tracks `VertInf::Reset()` and vertex insertion/removal, and 500
+random polyline/orthogonal scenes with moves, deletes, new shapes and endpoint
+changes produced byte-identical `contains` sets and routes.
+
+Callgrind Release benchmarks (`bench-compare.sh`, base `acfc42c2`, Ubuntu):
+
+| Workload | Instructions | Memory accesses | Cache misses (optional) | Wall (1 round) |
+|---|---:|---:|---:|---:|
+| `GridFewConnectors/cols:30/rows:40` | 1,557.5 M -> 299.8 M (-80.75%) | 559.9 M -> 125.5 M (-77.58%) | 26.26 M -> 4.59 M (-82.51%) | 448 ms -> 102 ms |
+| `Grid/cols:20/rows:20` | 664.0 M -> 522.7 M (-21.28%) | 301.7 M -> 253.2 M (-16.07%) | 14.80 M -> 13.41 M (-9.37%) | 122 ms -> 95.3 ms |
+| `Comb/shortShapes:300` | 41.2 M -> 41.3 M (+0.17%) | 16.9 M -> 16.9 M (+0.27%) | 0.29 M -> 0.30 M (+2.79%) | 8.80 ms -> 8.92 ms |
+
 ## Notes on measuring
 
 * Run-to-run variation on a busy machine is around 5%.  Compare builds on the
