@@ -183,6 +183,7 @@ set(NEW_TEST_CASES
     hyperedgeRerouterRoutes
     junctionMerge
     junctionPins
+    longEditSequence
     moveShapeOntoItself
     indexedAStar
     nudgeSharedPaths
@@ -192,6 +193,7 @@ set(NEW_TEST_CASES
     searchState
     splitAtSegment
     threads
+    transactionsOff
     transformConnectionPins
     visibilityGraphMerges
     vpsc

@@ -501,9 +501,15 @@ class AVOID_EXPORT Router {
         //! processTransaction() method is called.
         //!
         //! By default, the router will process all actions as transactions.
-        //! If transactionUse() is set to false, then all actions will get 
-        //! processed immediately, and cause immediate routing callbacks to 
+        //! If transactionUse() is set to false, then all actions will get
+        //! processed immediately, and cause immediate routing callbacks to
         //! all affected connectors after each action.
+        //!
+        //! Changes made while a transaction is already running (by the router
+        //! itself or by a connector callback) cannot start a nested
+        //! transaction.  They are queued and processed before the running
+        //! transaction finishes; as with constructors, processing waits until
+        //! the object being constructed is fully set up (Aksem #87).
         //!
         //! @param[in]  transactions  A boolean value specifying whether to
         //!                           use transactions.
@@ -526,8 +532,11 @@ class AVOID_EXPORT Router {
         //! deletions that have occurred since processTransaction() was 
         //! last called.
         //!
-        //! If transactionUse() is false, then all actions will have been 
-        //! processed immediately and this method will do nothing.
+        //! If transactionUse() is false, then actions are processed
+        //! immediately; this method returns false when called from inside a
+        //! running transaction or when there is nothing left to process.
+        //! Changes queued by a running transaction are processed in a
+        //! following pass before the outer call returns.
         //!
         //! @return A boolean value describing whether there were any actions
         //!         to process.
@@ -931,11 +940,15 @@ class AVOID_EXPORT Router {
         void checkAllMissingEdges(void);
         void adjustContainsWithAdd(const Polygon& poly, const int p_shape);
         void adjustContainsWithDel(const int p_shape);
-        void adjustClustersWithAdd(const PolygonInterface& poly, 
+        void adjustClustersWithAdd(const PolygonInterface& poly,
                 const int p_cluster);
         void adjustClustersWithDel(const int p_cluster);
         void markAllConnectorsForRerouting(void);
         void rerouteAndCallbackConnectors(void);
+        bool processTransactionOnce(void);
+        void processTransactionIfImmediate(void);
+        void beginTransactionDeferral(void);
+        void endTransactionDeferral(void);
 
         typedef std::map<unsigned int, std::set<VertID> >
                 ContainedVerticesMap;
@@ -954,6 +967,8 @@ class AVOID_EXPORT Router {
         unsigned int m_largest_assigned_id;
         bool m_consolidate_actions;
         bool m_currently_calling_destructors;
+        bool m_processing_transaction;
+        unsigned int m_transaction_defer_depth;
         double m_routing_parameters[lastRoutingParameterMarker];
         bool m_routing_options[lastRoutingOptionMarker];
         

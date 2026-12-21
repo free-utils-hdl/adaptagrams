@@ -242,6 +242,8 @@ Router::Router(const unsigned int flags)
       m_largest_assigned_id(0),
       m_consolidate_actions(true),
       m_currently_calling_destructors(false),
+      m_processing_transaction(false),
+      m_transaction_defer_depth(0),
       m_topology_addon(new TopologyAddonInterface()),
       // Mode options:
       m_allows_polyline_routing(false),
@@ -429,10 +431,7 @@ void Router::modifyConnector(ConnRef *conn, const unsigned int type,
         found->addConnEndUpdate(type, connEnd, connPinMoveUpdate);
     }
 
-    if (!m_consolidate_actions)
-    {
-        processTransaction();
-    }
+    processTransactionIfImmediate();
 }
 
 
@@ -447,10 +446,7 @@ void Router::modifyConnector(ConnRef *conn)
         actionList.push_back(modInfo);
     }
 
-    if (!m_consolidate_actions)
-    {
-        processTransaction();
-    }
+    processTransactionIfImmediate();
 }
 
 
@@ -465,10 +461,7 @@ void Router::modifyConnectionPin(ShapeConnectionPin *pin)
         actionList.push_back(modInfo);
     }
 
-    if (!m_consolidate_actions)
-    {
-        processTransaction();
-    }
+    processTransactionIfImmediate();
 }
 
 
@@ -508,10 +501,7 @@ void Router::addShape(ShapeRef *shape)
         actionList.push_back(addInfo);
     }
 
-    if (!m_consolidate_actions)
-    {
-        processTransaction();
-    }
+    processTransactionIfImmediate();
 }
 
 
@@ -543,10 +533,7 @@ void Router::deleteShape(ShapeRef *shape)
         actionList.push_back(remInfo);
     }
 
-    if (!m_consolidate_actions)
-    {
-        processTransaction();
-    }
+    processTransactionIfImmediate();
 }
 
 
@@ -595,6 +582,7 @@ void Router::deleteConnector(ConnRef *connector)
             modifyConnector((*i));
         }
     }
+    processTransactionIfImmediate();
 }
 
 void Router::moveShape(ShapeRef *shape, const double xDiff, const double yDiff)
@@ -674,10 +662,7 @@ void Router::moveShape(ShapeRef *shape, const Polygon& newPoly,
         actionList.push_back(moveInfo);
     }
 
-    if (!m_consolidate_actions)
-    {
-        processTransaction();
-    }
+    processTransactionIfImmediate();
 }
 
 
@@ -939,7 +924,62 @@ void Router::processActions(void)
     actionList.clear();
 }
 
+void Router::beginTransactionDeferral(void)
+{
+    ++m_transaction_defer_depth;
+}
+
+
+void Router::endTransactionDeferral(void)
+{
+    COLA_ASSERT(m_transaction_defer_depth > 0);
+    --m_transaction_defer_depth;
+    if (m_transaction_defer_depth == 0)
+    {
+        processTransactionIfImmediate();
+    }
+}
+
+
+void Router::processTransactionIfImmediate(void)
+{
+    if (!m_consolidate_actions && !m_processing_transaction &&
+            !m_currently_calling_destructors &&
+            (m_transaction_defer_depth == 0))
+    {
+        processTransaction();
+    }
+}
+
+
 bool Router::processTransaction(void)
+{
+    // A change made while a transaction is running (by a callback or by the
+    // router itself, such as hyperedge improvement) must not start a nested
+    // transaction.  It is queued and, with transactions off, processed after
+    // the running transaction finishes (Aksem #87).
+    if (m_processing_transaction)
+    {
+        return false;
+    }
+
+    m_processing_transaction = true;
+    bool processedAny = false;
+    bool pending = false;
+    do
+    {
+        const bool processed = processTransactionOnce();
+        processedAny = processedAny || processed;
+        pending = !actionList.empty() ||
+                (m_hyperedge_rerouter.count() > 0) || m_settings_changes;
+    } while (!m_consolidate_actions && !m_abort_transaction &&
+             !SimpleRouting && pending);
+    m_processing_transaction = false;
+    return processedAny;
+}
+
+
+bool Router::processTransactionOnce(void)
 {
     // Free the connectors deleted since the last transaction.  They were
     // removed from the scene when they were deleted.
@@ -1006,10 +1046,7 @@ void Router::addJunction(JunctionRef *junction)
         actionList.push_back(addInfo);
     }
 
-    if (!m_consolidate_actions)
-    {
-        processTransaction();
-    }
+    processTransactionIfImmediate();
 }
 
 
@@ -1040,10 +1077,7 @@ void Router::deleteJunction(JunctionRef *junction)
         actionList.push_back(remInfo);
     }
 
-    if (!m_consolidate_actions)
-    {
-        processTransaction();
-    }
+    processTransactionIfImmediate();
 }
 
 
@@ -1105,10 +1139,7 @@ void Router::moveJunction(JunctionRef *junction, const Point& newPosition)
         actionList.push_back(moveInfo);
     }
 
-    if (!m_consolidate_actions)
-    {
-        processTransaction();
-    }
+    processTransactionIfImmediate();
 }
 
 void Router::addCluster(ClusterRef *cluster)
