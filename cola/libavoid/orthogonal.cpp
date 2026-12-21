@@ -2311,6 +2311,92 @@ static bool insideRectBounds(const Point& point, const RectBounds& rectBounds)
 }
 
 
+static bool sameRoutePoint(const Point& a, const Point& b)
+{
+    return (std::fabs(a.x - b.x) <= 1e-6) &&
+            (std::fabs(a.y - b.y) <= 1e-6);
+}
+
+
+static const ConnEnd *connEndAtPoint(
+        const std::pair<ConnEnd, ConnEnd>& ends, const Point& point)
+{
+    const bool first = sameRoutePoint(ends.first.position(), point);
+    const bool second = sameRoutePoint(ends.second.position(), point);
+    if (first && !second)
+    {
+        return &ends.first;
+    }
+    if (second && !first)
+    {
+        return &ends.second;
+    }
+    return nullptr;
+}
+
+
+// Keep the segment next to a connector's final segment on the side of a
+// directional end pin that the final segment approaches from, so nudging
+// cannot put the neighbouring segment on the pin's coordinate and collapse
+// the final segment into a zero-length segment from another side, or move
+// it through the pin (Aksem #145).
+static void constrainSegmentNearPin(double& minLim, double& maxLim,
+        const double currentPos, const Point& pinPoint,
+        const bool finalIsHorizontal, const ConnEnd& end)
+{
+    if ((end.type() != ConnEndShapePin) && (end.type() != ConnEndJunction))
+    {
+        return;
+    }
+    const ConnDirFlags dirs = end.directions();
+    if ((dirs == ConnDirAll) || (dirs == ConnDirNone))
+    {
+        return;
+    }
+
+    const double pinCoord = finalIsHorizontal ? pinPoint.x : pinPoint.y;
+    const ConnDirFlags lowDir =
+            finalIsHorizontal ? ConnDirLeft : ConnDirUp;
+    const ConnDirFlags highDir =
+            finalIsHorizontal ? ConnDirRight : ConnDirDown;
+    const bool lowAllowed = (dirs & lowDir) != 0;
+    const bool highAllowed = (dirs & highDir) != 0;
+    if (!lowAllowed && !highAllowed)
+    {
+        return;
+    }
+
+    double newMin = minLim;
+    double newMax = maxLim;
+    const double clearance = 0.001;
+    if (currentPos < pinCoord)
+    {
+        if (!lowAllowed)
+        {
+            return;
+        }
+        newMax = std::min(newMax, pinCoord - clearance);
+    }
+    else if (currentPos > pinCoord)
+    {
+        if (!highAllowed)
+        {
+            return;
+        }
+        newMin = std::max(newMin, pinCoord + clearance);
+    }
+    else
+    {
+        return;
+    }
+    if (newMin <= newMax)
+    {
+        minLim = newMin;
+        maxLim = newMax;
+    }
+}
+
+
 static void buildOrthogonalNudgingSegments(Router *router,
         const size_t dim, ShiftSegmentList& segmentList)
 {
@@ -2559,6 +2645,58 @@ static void buildOrthogonalNudgingSegments(Router *router,
                             minLim = std::max(minLim, nextPos);
                             maxLim = std::min(maxLim, prevPos);
                             isSBend = true;
+                        }
+                    }
+                }
+
+                // Preserve the approach side at directional first/last
+                // segments ending at pins (Aksem #145).
+                const size_t routeSize = displayRoute.size();
+                if ((checkpoints.empty()) && (routeSize >= 4) &&
+                        ((i == 2) || (i + 2 == routeSize)))
+                {
+                    const std::pair<ConnEnd, ConnEnd> ends =
+                            (*curr)->endpointConnEnds();
+                    if (i == 2)
+                    {
+                        const Point& pinPoint = displayRoute.ps[0];
+                        const Point& bendPoint = displayRoute.ps[1];
+                        const ConnEnd *end = connEndAtPoint(ends, pinPoint);
+                        if (end && (bendPoint.y == pinPoint.y) &&
+                                (dim == XDIM) &&
+                                (displayRoute.ps[1].x == displayRoute.ps[2].x))
+                        {
+                            constrainSegmentNearPin(minLim, maxLim, thisPos,
+                                    pinPoint, true, *end);
+                        }
+                        else if (end && (bendPoint.x == pinPoint.x) &&
+                                (dim == YDIM) &&
+                                (displayRoute.ps[1].y == displayRoute.ps[2].y))
+                        {
+                            constrainSegmentNearPin(minLim, maxLim, thisPos,
+                                    pinPoint, false, *end);
+                        }
+                    }
+                    if (i + 2 == routeSize)
+                    {
+                        const Point& pinPoint = displayRoute.ps[routeSize - 1];
+                        const Point& bendPoint = displayRoute.ps[routeSize - 2];
+                        const ConnEnd *end = connEndAtPoint(ends, pinPoint);
+                        if (end && (bendPoint.y == pinPoint.y) &&
+                                (dim == XDIM) &&
+                                (displayRoute.ps[routeSize - 3].x ==
+                                 bendPoint.x))
+                        {
+                            constrainSegmentNearPin(minLim, maxLim, thisPos,
+                                    pinPoint, true, *end);
+                        }
+                        else if (end && (bendPoint.x == pinPoint.x) &&
+                                (dim == YDIM) &&
+                                (displayRoute.ps[routeSize - 3].y ==
+                                 bendPoint.y))
+                        {
+                            constrainSegmentNearPin(minLim, maxLim, thisPos,
+                                    pinPoint, false, *end);
                         }
                     }
                 }

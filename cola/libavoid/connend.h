@@ -168,10 +168,29 @@ class AVOID_EXPORT ConnEnd
         //! may later be moved.  See the ShapeConnectionPin documentation for 
         //! more information.
         //!
-        //! @param[in]  junctionRef           A pointer to the containing 
+        //! @param[in]  junctionRef           A pointer to the containing
         //!                                   junction's junctionRef.
         //!
         ConnEnd(JunctionRef *junctionRef);
+
+        //! @brief Constructs a ConnEnd attached to one of a particular set
+        //!        of connection pins on a junction.
+        //!
+        //! A junction starts with a non-exclusive pin in the
+        //! CONNECTIONPIN_CENTRE class visible in all directions.  Callers can
+        //! add pins of other classes with ShapeConnectionPin(JunctionRef *,
+        //! classId, visDirs) and attach connectors to them by passing that
+        //! class ID here.  Adding a pin in CONNECTIONPIN_CENTRE replaces the
+        //! automatic pin of that class.
+        //!
+        //! @param[in]  junctionRef           A pointer to the containing
+        //!                                   junction's JunctionRef.
+        //! @param[in]  connectionPinClassID  A non-zero integer denoting the
+        //!                                   class ID for the set of pins to
+        //!                                   connect to.
+        //!
+        ConnEnd(JunctionRef *junctionRef,
+                const unsigned int connectionPinClassID);
 
         //! @brief Constructs a ConnEnd attached to one of the connection
         //!        pins on a junction in the same way as
@@ -183,6 +202,22 @@ class AVOID_EXPORT ConnEnd
         //!                                   junction's junctionRef.
         //!
         static ConnEnd createConnEndFromJunctionRef(JunctionRef *junctionRef);
+
+        //! @brief Constructs a ConnEnd attached to a junction pin class in
+        //!        the same way as
+        //!        `ConnEnd(JunctionRef *junctionRef,
+        //!        const unsigned int connectionPinClassID);`.
+        //!
+        //! This is a helper for libavoid-js, like the single-argument form.
+        //!
+        //! @param[in]  junctionRef           A pointer to the containing
+        //!                                   junction's JunctionRef.
+        //! @param[in]  connectionPinClassID  A non-zero integer denoting the
+        //!                                   class ID for the set of pins to
+        //!                                   connect to.
+        //!
+        static ConnEnd createConnEndFromJunctionRef(JunctionRef *junctionRef,
+                const unsigned int connectionPinClassID);
 
 
         //! @brief Returns the kind of connection this ConnEnd represents.
@@ -221,9 +256,11 @@ class AVOID_EXPORT ConnEnd
         //!
         JunctionRef *junction(void) const;
 
-        //! @brief Returns the pin class ID for a ConnEnd attached to a shape.
+        //! @brief Returns the pin class ID for a ConnEnd attached to a shape
+        //!        or junction.
         //!
-        //! Will be valid only if type() == ConnEndShapePin.
+        //! Will be valid only if type() is ConnEndShapePin or
+        //! ConnEndJunction.
         //!
         //! @return An unsigned int representing the pin class ID for the
         //!         ConnEnd.

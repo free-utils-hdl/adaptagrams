@@ -134,6 +134,10 @@ private:
     HyperedgeTreeNode *moveJunctionAlongCommonEdge(HyperedgeTreeNode *self,
              bool& nodeMapHasChanged);
 
+    // True if any connection pin on the junction restricts its visibility
+    // directions (Aksem #145).
+    bool hasRestrictedConnectionPins(JunctionRef *junction) const;
+
     // This method traverses the hyperedge tree removing zero length edges.
     //
     void removeZeroLengthEdges(HyperedgeTreeNode *self, 

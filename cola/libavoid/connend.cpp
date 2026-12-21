@@ -111,8 +111,31 @@ ConnEnd::ConnEnd(JunctionRef *junctionRef)
 }
 
 
+ConnEnd::ConnEnd(JunctionRef *junctionRef,
+        const unsigned int connectionPinClassID)
+    : m_type(ConnEndJunction),
+      m_directions(ConnDirAll),
+      m_connection_pin_class_id(connectionPinClassID),
+      m_anchor_obj(junctionRef),
+      m_conn_ref(nullptr),
+      m_active_pin(nullptr),
+      m_forced_pin(nullptr)
+{
+    COLA_ASSERT(m_anchor_obj != nullptr);
+    COLA_ASSERT(m_connection_pin_class_id > 0);
+    COLA_ASSERT(m_connection_pin_class_id != CONNECTIONPIN_UNSET);
+    m_point = m_anchor_obj->position();
+}
+
+
 ConnEnd ConnEnd::createConnEndFromJunctionRef(JunctionRef *junctionRef) {
     return ConnEnd(junctionRef);
+}
+
+
+ConnEnd ConnEnd::createConnEndFromJunctionRef(JunctionRef *junctionRef,
+        const unsigned int connectionPinClassID) {
+    return ConnEnd(junctionRef, connectionPinClassID);
 }
 
 
@@ -379,9 +402,10 @@ void ConnEnd::assignPinVisibilityTo(VertInf *dummyConnectionVert,
         // There should be at least one pin, otherwise we will have 
         // problems finding connector routes.
         err_printf("Warning: In ConnEnd::assignPinVisibilityTo():\n"
-                   "         ConnEnd for connector %d can't connect to shape %d\n"
-                   "         since it has no pins with class id of %u.\n", 
-                   (int) m_conn_ref->id(), (int) m_anchor_obj->id(), 
+                   "         ConnEnd for connector %d can't connect to shape "
+                   "or junction %d\n"
+                   "         since it has no pins with class id of %u.\n",
+                   (int) m_conn_ref->id(), (int) m_anchor_obj->id(),
                    m_connection_pin_class_id);
     }
 }
@@ -430,8 +454,16 @@ void ConnEnd::outputCode(FILE *fp, const char *srcDst) const
 {
     if (junction())
     {
-        fprintf(fp, "    %sPt = ConnEnd(junctionRef%u);\n", srcDst,
-                m_anchor_obj->id());
+        if (m_connection_pin_class_id == CONNECTIONPIN_CENTRE)
+        {
+            fprintf(fp, "    %sPt = ConnEnd(junctionRef%u);\n", srcDst,
+                    m_anchor_obj->id());
+        }
+        else
+        {
+            fprintf(fp, "    %sPt = ConnEnd(junctionRef%u, %u);\n", srcDst,
+                    m_anchor_obj->id(), m_connection_pin_class_id);
+        }
     }
     else if (shape())
     {

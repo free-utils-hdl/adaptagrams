@@ -51,7 +51,8 @@ ShapeConnectionPin::ShapeConnectionPin(ShapeRef *shape,
       m_connection_cost(0.0),
       m_vertex(nullptr),
       m_using_proportional_offsets(proportional),
-      m_unique_id(getNewUniqueId())
+      m_unique_id(getNewUniqueId()),
+      m_automatic(false)
 {
     commonInitForShapeConnection();
 }
@@ -71,7 +72,8 @@ ShapeConnectionPin::ShapeConnectionPin(ShapeRef *shape,
       m_connection_cost(0.0),
       m_vertex(nullptr),
       m_using_proportional_offsets(true),
-      m_unique_id(getNewUniqueId())
+      m_unique_id(getNewUniqueId()),
+      m_automatic(false)
 {
     commonInitForShapeConnection();
 }
@@ -150,24 +152,55 @@ ShapeConnectionPin::ShapeConnectionPin(JunctionRef *junction,
       m_connection_cost(0.0),
       m_vertex(nullptr),
       m_using_proportional_offsets(false),
-      m_unique_id(getNewUniqueId())
+      m_unique_id(getNewUniqueId()),
+      m_automatic(false)
 {
     COLA_ASSERT(m_junction != nullptr);
     m_router = m_junction->router();
+
+    // An explicitly constructed centre pin replaces the automatic pin
+    // created by the JunctionRef constructor (Aksem #145).
+    std::vector<ShapeConnectionPin *> automaticPins;
+    if (classId == CONNECTIONPIN_CENTRE)
+    {
+        for (ShapeConnectionPinSet::iterator curr =
+                m_junction->m_connection_pins.begin();
+                curr != m_junction->m_connection_pins.end(); ++curr)
+        {
+            if ((*curr)->m_automatic)
+            {
+                automaticPins.push_back(*curr);
+            }
+        }
+    }
+
     m_junction->addConnectionPin(this);
-    
+
     // Create a visibility vertex for this ShapeConnectionPin.
     // XXX These IDs should really be uniquely identifiable in case there
     //     are multiple pins on a shape.  I think currently this case will
     //     break rubber-band routing.
-    VertID id(m_junction->id(), kShapeConnectionPin, 
+    VertID id(m_junction->id(), kShapeConnectionPin,
             VertID::PROP_ConnPoint | VertID::PROP_ConnectionPin);
     m_vertex = new VertInf(m_router, id, m_junction->position());
     m_vertex->visDirections = visDirs;
+    if (m_vertex->visDirections == ConnDirAll)
+    {
+        // A pin with visibility in all directions is not exclusive by
+        // default, as for pins on shapes.
+        m_exclusive = false;
+    }
 
     if (m_router->m_allows_polyline_routing)
     {
         vertexVisibility(m_vertex, nullptr, true, true);
+    }
+
+    for (size_t i = 0; i < automaticPins.size(); ++i)
+    {
+        ShapeConnectionPin *pin = automaticPins[i];
+        delete pin;
+        m_router->removeObjectFromQueuedActions(pin);
     }
 }
 
@@ -333,6 +366,23 @@ const Point ShapeConnectionPin::position(const Polygon& newPoly) const
     }
 
     return point;
+}
+
+
+void ShapeConnectionPin::setDirections(const ConnDirFlags visDirs)
+{
+    m_visibility_directions = visDirs;
+    updatePositionAndVisibility();
+
+    Obstacle *obstacle = m_shape ? static_cast<Obstacle *>(m_shape) :
+            static_cast<Obstacle *>(m_junction);
+    ConnRefList connectors = obstacle->attachedConnectors();
+    for (ConnRefList::iterator curr = connectors.begin();
+            curr != connectors.end(); ++curr)
+    {
+        (*curr)->makePathInvalid();
+    }
+    m_router->modifyConnectionPin(this);
 }
 
 

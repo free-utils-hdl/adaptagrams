@@ -31,6 +31,7 @@
 #include "libavoid/router.h"
 #include "libavoid/shape.h"
 #include "libavoid/junction.h"
+#include "libavoid/connectionpin.h"
 #include "libavoid/vpsc.h"
 #include "libavoid/assertions.h"
 #include "libavoid/hyperedgetree.h"
@@ -86,6 +87,22 @@ static void deleteHyperedgeTree(HyperedgeTreeNode *root)
         (*curr)->edges.clear();
         delete *curr;
     }
+}
+
+
+bool HyperedgeImprover::hasRestrictedConnectionPins(
+        JunctionRef *junction) const
+{
+    for (ShapeConnectionPinSet::const_iterator curr =
+            junction->m_connection_pins.begin();
+            curr != junction->m_connection_pins.end(); ++curr)
+    {
+        if ((*curr)->directions() != ConnDirAll)
+        {
+            return true;
+        }
+    }
+    return false;
 }
 
 class HyperedgeShiftSegment : public ShiftSegment
@@ -855,6 +872,54 @@ void HyperedgeImprover::execute(bool canMakeMajorChanges)
 {
     m_can_make_major_changes = canMakeMajorChanges;
 
+    // Find hyperedges touching a junction with directional pins; their
+    // connectors are left untouched by the improver (Aksem #145).
+    std::set<ConnRef *> restrictedConns;
+    {
+        JunctionSet pending;
+        JunctionSet visited;
+        for (ConnRefList::const_iterator curr = m_router->connRefs.begin();
+                curr != m_router->connRefs.end(); ++curr)
+        {
+            std::pair<Obstacle *, Obstacle *> anchors =
+                    (*curr)->endpointAnchors();
+            for (Obstacle *anchor : { anchors.first, anchors.second })
+            {
+                JunctionRef *junction = dynamic_cast<JunctionRef *>(anchor);
+                if (junction && hasRestrictedConnectionPins(junction))
+                {
+                    pending.insert(junction);
+                }
+            }
+        }
+        while (!pending.empty())
+        {
+            JunctionSet::iterator it = pending.begin();
+            JunctionRef *junction = *it;
+            pending.erase(it);
+            if (!visited.insert(junction).second)
+            {
+                continue;
+            }
+            ConnRefList connectors = junction->attachedConnectors();
+            for (ConnRefList::iterator curr = connectors.begin();
+                    curr != connectors.end(); ++curr)
+            {
+                restrictedConns.insert(*curr);
+                std::pair<Obstacle *, Obstacle *> anchors =
+                        (*curr)->endpointAnchors();
+                for (Obstacle *anchor : { anchors.first, anchors.second })
+                {
+                    JunctionRef *next = dynamic_cast<JunctionRef *>(anchor);
+                    if (next)
+                    {
+                        pending.insert(next);
+                    }
+                }
+            }
+        }
+    }
+
     // Build Hyperedge trees.
     ConnRefList::iterator connRefIt = m_router->connRefs.begin();
     while (connRefIt != m_router->connRefs.end())
@@ -864,7 +929,8 @@ void HyperedgeImprover::execute(bool canMakeMajorChanges)
         // A one-point route has no edges to add.  Skipping it before the
         // junction/endpoint nodes are allocated avoids leaving the node for
         // its non-junction end unlinked and leaked (Aksem #50).
-        if (connRef->displayRoute().size() < 2)
+        if (restrictedConns.count(connRef) ||
+                (connRef->displayRoute().size() < 2))
         {
             ++connRefIt;
             continue;
