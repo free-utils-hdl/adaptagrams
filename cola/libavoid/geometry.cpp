@@ -65,8 +65,21 @@ bool inBetween(const Point& a, const Point& b, const Point& c)
     if (fabs(a.x - b.x) > epsilon)
     {
         // not vertical
-        return (((a.x < c.x) && (c.x < b.x)) ||
+        const bool xBetween = (((a.x < c.x) && (c.x < b.x)) ||
                 ((b.x < c.x) && (c.x < a.x)));
+        if (!xBetween)
+        {
+            return false;
+        }
+        if (fabs(a.y - b.y) > epsilon)
+        {
+            // Diagonal: a point collinear only within rounding of the line's
+            // large coordinates can still be outside the segment's y range.
+            // Require both coordinates to lie between the ends (Aksem #73).
+            return (((a.y < c.y) && (c.y < b.y)) ||
+                    ((b.y < c.y) && (c.y < a.y)));
+        }
+        return true;
     }
     else
     {

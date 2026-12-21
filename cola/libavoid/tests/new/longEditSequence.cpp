@@ -22,13 +22,13 @@
  * each route is valid, ends at its points, passes its checkpoints, enters no
  * shape and (for orthogonal routing) is axis aligned.
  *
- * Known unrelated bugs are excluded from the random scenes: no connection
- * pins (a lone shape with top/bottom pins can defeat orthogonal routing,
- * #80), no crossing penalty (it can cause checkpoints to be missed), at most
- * one checkpoint per connector (several checkpoints can currently be skipped
- * when a route turns back past its destination), no rubber-band routing
- * (#96) and no junctions.  Scripted shape moves compare the edited router's
- * route with a new router built from the same scene.
+ * The random scenes exclude features covered by focused tests: no
+ * connection pins (see orthogonal/shapesWithPins.cpp), no crossing penalty
+ * (it can cause checkpoints to be missed), at most one checkpoint per
+ * connector (several checkpoints can currently be skipped when a route turns
+ * back past its destination), no rubber-band routing (#96) and no junctions.
+ * Scripted shape moves compare the edited router's route with a new router
+ * built from the same scene.
  */
 
 using namespace Avoid;

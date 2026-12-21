@@ -2178,9 +2178,16 @@ static int midVertexNumber(const Point& p0, const Point& p1, const Point& c)
 {
     if (c.vn != kUnassignedVertexNumber)
     {
-        // The split point is a shape corner, so doesn't need its 
+        // The split point is a shape corner, so doesn't need its
         // vertex number adjusting.
         return c.vn;
+    }
+    if ((p0.x != p1.x) && (p0.y != p1.y))
+    {
+        // A diagonal segment has no nudging direction to inherit (fixed
+        // routes may be diagonal, Aksem #73).  The split point stays
+        // unassigned; diagonal segments themselves are not nudged.
+        return kUnassignedVertexNumber;
     }
     if ((p0.vn >= 4) && (p0.vn < kUnassignedVertexNumber))
     {

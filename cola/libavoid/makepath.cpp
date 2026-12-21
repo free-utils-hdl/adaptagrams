@@ -41,6 +41,7 @@
 #include "libavoid/viscluster.h"
 #include "libavoid/graph.h"
 #include "libavoid/router.h"
+#include "libavoid/obstacle.h"
 #include "libavoid/debug.h"
 #include "libavoid/assertions.h"
 #include "libavoid/debughandler.h"
@@ -1039,12 +1040,133 @@ class CmpVisEdgeRotation
 };
 
 
-static inline bool pointAlignedWithOneOf(const Point& point, 
+static inline bool pointAlignedWithOneOf(const Point& point,
         const std::vector<Point>& points, const size_t dim)
 {
     for (size_t i = 0; i < points.size(); ++i)
     {
         if (point[dim] == points[i][dim])
+        {
+            return true;
+        }
+    }
+    return false;
+}
+
+
+// The connector's own connection pins are the only pin vertices it may turn
+// at or end on.  They are temporarily joined to the dummy endpoint helper
+// vertices inside the shape while it routes.
+static bool isEndpointConnectionPin(VertInf *pin, ConnRef *lineRef,
+        const bool orthogonal)
+{
+    if (!pin || !pin->id.isConnectionPin())
+    {
+        return false;
+    }
+    if (lineRef->src()->id.isDummyPinHelper() &&
+            pin->hasNeighbour(lineRef->src(), orthogonal))
+    {
+        return true;
+    }
+    if (lineRef->dst()->id.isDummyPinHelper() &&
+            pin->hasNeighbour(lineRef->dst(), orthogonal))
+    {
+        return true;
+    }
+    return false;
+}
+
+
+// True when before-pin-after is a straight orthogonal continuation through
+// pin, with pin strictly between the other two points.
+static bool straightThroughPoint(const Point& before, const Point& pin,
+        const Point& after)
+{
+    if ((before.x == pin.x) && (pin.x == after.x))
+    {
+        return ((before.y < pin.y) && (after.y > pin.y)) ||
+                ((before.y > pin.y) && (after.y < pin.y));
+    }
+    if ((before.y == pin.y) && (pin.y == after.y))
+    {
+        return ((before.x < pin.x) && (after.x > pin.x)) ||
+                ((before.x > pin.x) && (after.x < pin.x));
+    }
+    return false;
+}
+
+
+// True if the straight horizontal or vertical line from before to after runs
+// strictly inside an obstacle's routing box.  Passing through a pin along a
+// shape boundary is allowed, but a pin inside a shape (for example a centre
+// pin) must not let an unrelated connector cut through the shape.
+static bool straightThroughCrossesObstacleInterior(Router *router,
+        const Point& before, const Point& after)
+{
+    const double eps = 1e-9;
+    const bool horizontal = (before.y == after.y);
+    const double lo = horizontal ? std::min(before.x, after.x) :
+            std::min(before.y, after.y);
+    const double hi = horizontal ? std::max(before.x, after.x) :
+            std::max(before.y, after.y);
+    for (ObstacleList::const_iterator it = router->m_obstacles.begin();
+            it != router->m_obstacles.end(); ++it)
+    {
+        const Box box = (*it)->routingBox();
+        if (horizontal)
+        {
+            if ((before.y <= box.min.y + eps) ||
+                    (before.y >= box.max.y - eps))
+            {
+                continue;
+            }
+            if ((hi > box.min.x + eps) && (lo < box.max.x - eps))
+            {
+                return true;
+            }
+        }
+        else
+        {
+            if ((before.x <= box.min.x + eps) ||
+                    (before.x >= box.max.x - eps))
+            {
+                continue;
+            }
+            if ((hi > box.min.y + eps) && (lo < box.max.y - eps))
+            {
+                return true;
+            }
+        }
+    }
+    return false;
+}
+
+
+// An unused connection pin lying on a shape boundary can split one visibility
+// edge into two.  Let an unrelated connector pass straight through it along
+// that line, so an unused pin does not block the route (Aksem #80), without
+// letting the connector turn at the pin or cut through an obstacle.
+static bool pinHasStraightContinuation(Router *router, VertInf *pin,
+        VertInf *before, const bool orthogonal)
+{
+    const EdgeInfList& edges = orthogonal ?
+            pin->orthogVisList : pin->visList;
+    for (EdgeInfList::const_iterator it = edges.begin();
+            it != edges.end(); ++it)
+    {
+        if ((*it)->isDisabled())
+        {
+            continue;
+        }
+        VertInf *after = (*it)->otherVert(pin);
+        if ((after == before) || (after == pin))
+        {
+            continue;
+        }
+        if (straightThroughPoint(before->point, pin->point, after->point) &&
+                !straightThroughCrossesObstacleInterior(router,
+                    before->point, after->point))
         {
             return true;
         }
@@ -1458,24 +1580,45 @@ void AStarPathPrivate::search(ConnRef *lineRef, VertInf *src, VertInf *tar, Vert
             VertInf *prevInf = (bestNode->prevNode) ?
                     bestNode->prevNode->inf : nullptr;
 
+            if (isOrthogonal && bestNodeInf->id.isConnectionPin() &&
+                    !bestNodeInf->id.isConnCheckpoint() &&
+                    !isEndpointConnectionPin(bestNodeInf, lineRef,
+                        isOrthogonal))
+            {
+                // This unused pin was reached in a straight line; only
+                // continue straight through it.
+                if (!prevInf ||
+                        !straightThroughPoint(prevInf->point,
+                            bestNodeInf->point, node.inf->point) ||
+                        straightThroughCrossesObstacleInterior(router,
+                            prevInf->point, node.inf->point))
+                {
+                    continue;
+                }
+            }
+
             // Don't bother looking at the segment we just arrived along.
             if (prevInf && (prevInf == node.inf))
             {
                 continue;
             }
-            if (node.inf->id.isConnectionPin() && 
+            if (node.inf->id.isConnectionPin() &&
                     !node.inf->id.isConnCheckpoint())
             {
-                if ( !( (bestNodeInf == lineRef->src()) &&
-                        lineRef->src()->id.isDummyPinHelper()
-                      ) &&
-                     !( node.inf->hasNeighbour(lineRef->dst(), isOrthogonal) &&
-                        lineRef->dst()->id.isDummyPinHelper())
-                      )
+                const bool endpointPin = ((bestNodeInf == lineRef->src()) &&
+                        lineRef->src()->id.isDummyPinHelper()) ||
+                        (node.inf->hasNeighbour(lineRef->dst(),
+                            isOrthogonal) &&
+                         lineRef->dst()->id.isDummyPinHelper());
+                if (!endpointPin &&
+                        !(isOrthogonal &&
+                          pinHasStraightContinuation(router, node.inf,
+                              bestNodeInf, isOrthogonal)))
                 {
-                    // Don't check connection pins if they don't have the 
+                    // Don't check connection pins if they don't have the
                     // target vertex as a direct neighbour, or are directly
-                    // leaving the source vertex.
+                    // leaving the source vertex, unless passing straight
+                    // through an unused pin on a visibility line.
                     continue;
                 }
             }
