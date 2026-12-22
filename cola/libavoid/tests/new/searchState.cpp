@@ -30,11 +30,8 @@ protected:
         return shape;
     }
 
-    void writeSvg(const std::string& test, int step) {
-        const std::string routing =
-                (GetParam() == OrthogonalRouting) ? "Orthogonal" : "PolyLine";
-        router->outputDiagramSVG(IMAGE_OUTPUT_PATH "output/SearchState_" +
-                test + "_" + routing + "-" + std::to_string(step));
+    void writeSvg(int step) {
+        writeTestSvg(router, "-" + std::to_string(step));
     }
 
     Router *router;
@@ -74,14 +71,14 @@ TEST_P(SearchState, NoneAfterRoutingThroughCheckpoints) {
     Point neighbour;
 
     router->processTransaction();
-    writeSvg("Checkpoints", 1);
+    writeSvg(1);
     ASSERT_TRUE(routePointBefore(conn->displayRoute(), first, neighbour));
     ASSERT_TRUE(routePointBefore(conn->displayRoute(), second, neighbour));
     ASSERT_EQ(verticesWithSearchState(router), 0u);
 
     router->moveShape(middle, 0, 20);
     router->processTransaction();
-    writeSvg("Checkpoints", 2);
+    writeSvg(2);
     ASSERT_TRUE(routePointBefore(conn->displayRoute(), first, neighbour));
     ASSERT_TRUE(routePointBefore(conn->displayRoute(), second, neighbour));
     ASSERT_EQ(verticesWithSearchState(router), 0u);

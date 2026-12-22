@@ -150,8 +150,7 @@ TEST(HyperedgeRerouterRoutes, KeepsEveryTerminalWhenPinsShareADummyHelper)
     size_t index =
             router.hyperedgeRerouter()->registerHyperedgeForRerouting(junction);
     router.processTransaction();
-    router.outputDiagramSVG(IMAGE_OUTPUT_PATH
-            "output/HyperedgeRerouterRoutes_KeepsEveryTerminal");
+    writeTestSvg(&router);
 
     HyperedgeNewAndDeletedObjectLists lists =
             router.hyperedgeRerouter()->newAndDeletedObjectLists(index);

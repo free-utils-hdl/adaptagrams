@@ -74,8 +74,7 @@ TEST_P(PinConnectionCost, RouteUsesTheCheaperPin) {
             new ConnRef(&router, otherEnd, pinsEnd);
     conn->setRoutingType(param.connType);
     router.processTransaction();
-    router.outputDiagramSVG(IMAGE_OUTPUT_PATH
-            "output/PinConnectionCost_RouteUsesTheCheaperPin_" + param.name);
+    writeTestSvg(&router);
 
     const Polygon& route = conn->displayRoute();
     ASSERT_GE(route.size(), 2u);

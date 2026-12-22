@@ -87,7 +87,7 @@ TEST_F(NudgingOrthogonalRouter, Multiple) {
     }
 
     router->processTransaction();
-    router->outputDiagramSVG(IMAGE_OUTPUT_PATH "output/NudgingOrthogonalRouter_Multiple");
+    writeTestSvg(router);
 
     for (Avoid::ConnRef *conn : connections)
     {
@@ -145,9 +145,7 @@ std::string routesWithUnrelatedConnector(unsigned int unrelatedId) {
     Avoid::ConnRef *unrelated = new Avoid::ConnRef(&router,
             Avoid::ConnEnd(s1, 1), Avoid::ConnEnd(s0, 1), unrelatedId);
     router.processTransaction();
-    router.outputDiagramSVG(IMAGE_OUTPUT_PATH
-            "output/SharedPathPairs_UnrelatedConnectorIgnoresIdModulo65536-" +
-            std::to_string(unrelatedId));
+    writeTestSvg(&router, "-" + std::to_string(unrelatedId));
     return "connector 1: " + routeToString(c1->displayRoute()) +
             "\nconnector 3: " + routeToString(c3->displayRoute()) +
             "\nunrelated: " + routeToString(unrelated->displayRoute());
@@ -203,7 +201,6 @@ TEST(SegmentsBetweenFixedSegments, InnerSegmentsDontOverlap) {
                 Avoid::ConnEnd(end)));
     }
     router.processTransaction();
-    router.outputDiagramSVG(IMAGE_OUTPUT_PATH
-            "output/SegmentsBetweenFixedSegments_InnerSegmentsDontOverlap");
+    writeTestSvg(&router);
     EXPECT_EQ(innerSegmentOverlaps(conns), "");
 }

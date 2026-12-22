@@ -454,12 +454,11 @@ void runRandomEdits(bool orthogonal, int steps, uint32_t seed,
     if (!transactionsOff) {
         EXPECT_GT(aborts, 0u);
     }
-    const std::string name = std::string("LongEditSequence_") +
+    const std::string suffix = std::string("-") +
             (orthogonal ? "Orthogonal" : "PolyLine") +
             (transactionsOff ? "_Off" : "") + "_" +
             std::to_string(steps) + "_" + std::to_string(seed);
-    live.router->outputDiagramSVG((std::string(IMAGE_OUTPUT_PATH "output/") +
-            name).c_str());
+    writeTestSvg(live.router, suffix);
     delete live.router;
 }
 

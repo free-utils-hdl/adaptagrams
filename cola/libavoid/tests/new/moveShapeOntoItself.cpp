@@ -73,11 +73,6 @@ protected:
         return Scene{a, conn};
     }
 
-    std::string svgName(int step) {
-        return std::string(IMAGE_OUTPUT_PATH "output/MoveShapeOntoItself_"
-                "SameRoutesAsANewRouter_") + GetParam().name + "-" +
-                std::to_string(step);
-    }
 };
 
 TEST_P(MoveShapeOntoItself, SameRoutesAsANewRouter) {
@@ -86,7 +81,7 @@ TEST_P(MoveShapeOntoItself, SameRoutesAsANewRouter) {
     Router fresh(c.routingType);
     Scene freshScene = buildScene(fresh);
     fresh.processTransaction();
-    fresh.outputDiagramSVG(svgName(1));
+    writeTestSvg(&fresh, "-1");
 
     Router moved(c.routingType);
     Scene movedScene = buildScene(moved);
@@ -98,7 +93,7 @@ TEST_P(MoveShapeOntoItself, SameRoutesAsANewRouter) {
     }
     moved.moveShape(movedScene.a, ownRect);
     moved.processTransaction();
-    moved.outputDiagramSVG(svgName(2));
+    writeTestSvg(&moved, "-2");
 
     const Polygon& expected = freshScene.conn->displayRoute();
     const Polygon& actual = movedScene.conn->displayRoute();
@@ -175,9 +170,7 @@ TEST(MoveShapeOntoItselfPinClass, PolyLineKeepsTheNearerPin) {
             router.moveShape(shape, ownRect);
             router.processTransaction();
         }
-        router.outputDiagramSVG(IMAGE_OUTPUT_PATH "output/"
-                "MoveShapeOntoItselfPinClass_PolyLineKeepsTheNearerPin-" +
-                std::to_string(moved + 1));
+        writeTestSvg(&router, "-" + std::to_string(moved + 1));
         routes[moved] = conn->displayRoute();
     }
     EXPECT_TRUE(routesEqual(routes[1], routes[0]))

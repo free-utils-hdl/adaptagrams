@@ -91,9 +91,7 @@ TEST(RubberBandRouting, RouteFollowsDraggedDestination) {
             conn->setDestEndpoint(ConnEnd(steps[i].destination));
         }
         router.processTransaction();
-        router.outputDiagramSVG(IMAGE_OUTPUT_PATH
-                "output/RubberBandRouting_RouteFollowsDraggedDestination-" +
-                std::to_string(i + 1));
+        writeTestSvg(&router, "-" + std::to_string(i + 1));
         EXPECT_THAT(conn, IsEqualToRoute(steps[i].route));
         ASSERT_EQ(verticesWithSearchState(&router), 0u);
     }
@@ -122,10 +120,7 @@ TEST_P(RubberBandRoutingShapeDeleted, RouteRunsBetweenTheEnds) {
     ConnRef *conn = new ConnRef(&router, ConnEnd(Point(0, 200)),
             ConnEnd(Point(300, 200)));
     router.processTransaction();
-    const std::string svg = IMAGE_OUTPUT_PATH
-            "output/RubberBandRoutingShapeDeleted_RouteRunsBetweenTheEnds_" +
-            std::string(dragged ? "Dragged" : "NotDragged");
-    router.outputDiagramSVG(svg + "-1");
+    writeTestSvg(&router, "-1");
     ASSERT_THAT(conn, IsEqualToRoute(std::vector<Point>{
             { 0, 200 }, { 100, 300 }, { 200, 300 }, { 300, 200 } }));
 
@@ -135,7 +130,7 @@ TEST_P(RubberBandRoutingShapeDeleted, RouteRunsBetweenTheEnds) {
     }
     router.deleteShape(shape);
     router.processTransaction();
-    router.outputDiagramSVG(svg + "-2");
+    writeTestSvg(&router, "-2");
 
     const PolyLine& route = conn->displayRoute();
     ASSERT_GE(route.size(), 2u);
@@ -180,9 +175,7 @@ TEST(RubberBandRouting, RouteKeepsOnlyBendsAShapeNeeds) {
         SCOPED_TRACE("drag to " + pointToString(destination));
         conn->setDestEndpoint(ConnEnd(destination));
         router.processTransaction();
-        router.outputDiagramSVG(IMAGE_OUTPUT_PATH
-                "output/RubberBandRouting_RouteKeepsOnlyBendsAShapeNeeds-" +
-                std::to_string(step++));
+        writeTestSvg(&router, "-" + std::to_string(step++));
         expectEveryBendNeeded(conn->displayRoute(), boxes);
     }
 }
@@ -204,16 +197,14 @@ TEST(RubberBandRouting, RouteIsStraightWhenNothingIsInTheWay) {
     ConnRef *conn = new ConnRef(&router, ConnEnd(Point(0, 200)),
             ConnEnd(Point(300, 200)));
     router.processTransaction();
-    router.outputDiagramSVG(IMAGE_OUTPUT_PATH
-            "output/RubberBandRouting_RouteIsStraightWhenNothingIsInTheWay-1");
+    writeTestSvg(&router, "-1");
     ASSERT_THAT(conn, IsEqualToRoute(std::vector<Point>{
             { 0, 200 }, { 100, 300 }, { 200, 300 }, { 300, 200 } }));
 
     conn->setDestEndpoint(ConnEnd(Point(320, 210)));
     router.moveShape(shape, 0, 1000);
     router.processTransaction();
-    router.outputDiagramSVG(IMAGE_OUTPUT_PATH
-            "output/RubberBandRouting_RouteIsStraightWhenNothingIsInTheWay-2");
+    writeTestSvg(&router, "-2");
 
     EXPECT_THAT(conn, IsEqualToRoute(std::vector<Point>{
             { 0, 200 }, { 320, 210 } }));

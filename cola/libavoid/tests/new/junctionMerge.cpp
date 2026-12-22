@@ -29,8 +29,7 @@ TEST(JunctionMerge, TwoConnectorsBecomeOne) {
 
     ConnRef *merged = junction->removeJunctionAndMergeConnectors();
     router.processTransaction();
-    router.outputDiagramSVG(IMAGE_OUTPUT_PATH
-            "output/JunctionMerge_TwoConnectorsBecomeOne");
+    writeTestSvg(&router);
 
     ASSERT_NE(merged, nullptr);
     ASSERT_EQ(router.connRefs.size(), 1u);

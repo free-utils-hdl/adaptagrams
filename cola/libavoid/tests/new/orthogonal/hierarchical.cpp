@@ -81,7 +81,7 @@ TEST_F(HierarchicalOrthogonalRouter, TwoChildrenVertically) {
     ConnRef *topToBottomConn = connectShapes(topChildShape, 5, bottomChildShape, CONNECTIONPIN_CENTRE);
 
     router->processTransaction();
-    router->outputDiagramSVG(IMAGE_OUTPUT_PATH "output/HierarchicalOrthogonalRouter_TwoChildrenVertically");
+    writeTestSvg(router);
 
     std::vector<Point> expectedBottomToTop = { {600, 714}, {596, 714}, {596, 600}, {700, 600} };
     EXPECT_THAT(bottomToTopConn, IsEqualToRoute(expectedBottomToTop));
@@ -103,7 +103,7 @@ TEST_F(HierarchicalOrthogonalRouter, TwoChildrenVerticallyAllWithPins) {
     ConnRef *topToBottomConn2 = connectShapes(topChildShape, 6, bottomChildShape, CONNECTIONPIN_INCOMING);
 
     router->processTransaction();
-    router->outputDiagramSVG(IMAGE_OUTPUT_PATH "output/HierarchicalOrthogonalRouter_TwoChildrenVerticallyAllWithPins");
+    writeTestSvg(router);
 
     std::vector<Point> expectedBottomToTop = { {850, 514}, {854, 514}, {854, 350}, {850, 350} };
     EXPECT_THAT(bottomToTopConn, IsEqualToRoute(expectedBottomToTop));
@@ -127,7 +127,7 @@ TEST_F(HierarchicalOrthogonalRouter, ThreeChildrenVertically) {
     ConnRef *leftToBottomConn = connectShapes(leftChildShape, 8, bottomChildShape, CONNECTIONPIN_CENTRE);
 
     router->processTransaction();
-    router->outputDiagramSVG(IMAGE_OUTPUT_PATH "output/HierarchicalOrthogonalRouter_ThreeChildrenVertically");
+    writeTestSvg(router);
 
     std::vector<Point> expectedBottomToTop = { {600, 614}, {596, 614}, {596, 400}, {700, 400} };
     EXPECT_THAT(bottomToTopConn, IsEqualToRoute(expectedBottomToTop));

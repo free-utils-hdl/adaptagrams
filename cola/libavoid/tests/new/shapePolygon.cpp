@@ -80,8 +80,7 @@ TEST_P(ShapePolygon, RouteKeepsTheBuffer) {
             ConnEnd(Point(300, 150)));
     conn->setRoutingType(p.routingType);
     router.processTransaction();
-    router.outputDiagramSVG(IMAGE_OUTPUT_PATH
-            "output/ShapePolygon_RouteKeepsTheBuffer_" + p.name);
+    writeTestSvg(&router);
 
     const PolyLine& route = conn->displayRoute();
     EXPECT_TRUE(conn->hasValidRoute()) << routeToString(route);

@@ -210,15 +210,14 @@ protected:
     }
 
     void writeSvg(const std::string& suffix) {
-        writeDiagramSvg(router,
-                IMAGE_OUTPUT_PATH "output/CollinearFixedSegments_" + GetParam().name + suffix,
+        writeTestDiagramSvg(router,
                 routedClear() ?
                 "Expected: on the line of lower's output and target's first input, "
                 "c2 turns off before c1 joins it from a second vertical segment; "
                 "they share no segment." :
                 "Expected: on the line of lower's output and target's first input, "
                 "c2 turns off 12 before c1 joins it; they share no segment.",
-                labels());
+                nullptr, suffix, labels());
     }
 
     std::vector<SvgLabel> labels() const {
@@ -256,10 +255,9 @@ TEST_P(CollinearFixedSegments, SameRoutesAfterMovingAwayAndBack) {
 
     router->moveShape(lower, 0, y(40) - y(0));
     router->processTransaction();
-    writeDiagramSvg(router,
-            IMAGE_OUTPUT_PATH "output/CollinearFixedSegments_" + GetParam().name + "_Moved-1",
+    writeTestDiagramSvg(router,
             "Expected: no two ends of c1 and c2 are level; they share no segment.",
-            labels());
+            nullptr, "_Moved-1", labels());
     EXPECT_NEAR(c2->displayRoute().ps[0].y, y(555), 0.001);
     EXPECT_EQ(sharedLength(c1, c2), 0);
 
@@ -394,17 +392,10 @@ protected:
     // `note` are those of the drawing.
     void route(const std::string& note) {
         router->processTransaction();
-        // "OrthogonalNudging/<suite>" and "<test>/<case>".
-        const ::testing::TestInfo *info =
-                ::testing::UnitTest::GetInstance()->current_test_info();
-        const std::string suite = info->test_suite_name();
-        const std::string test = info->name();
-        writeDiagramSvg(router,
-                IMAGE_OUTPUT_PATH "output/" + suite.substr(suite.find('/') + 1) + "_" +
-                        test.substr(0, test.find('/')) + "_" + GetParam().name,
+        writeTestDiagramSvg(router,
                 (GetParam().swapped ? "x and y are swapped: read left as up, "
                                       "right as down, and x as y.\n" : "") + note,
-                connEndLabels(conns));
+                nullptr, "", connEndLabels(conns));
     }
 
     Router *router = nullptr;
