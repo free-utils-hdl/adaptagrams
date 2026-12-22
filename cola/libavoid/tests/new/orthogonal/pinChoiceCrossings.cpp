@@ -26,9 +26,16 @@ using namespace Avoid;
 class PinChoiceCrossings : public ::testing::TestWithParam<double> {
 };
 
-TEST_P(PinChoiceCrossings, FewestCrossings) {
-    const double penalty = GetParam();
-    Router router(OrthogonalRouting);
+struct PinChoiceScene {
+    ShapeRef *s1;
+    ShapeRef *s2;
+    ShapeRef *s3;
+    ShapeRef *s6;
+    std::vector<ConnRef *> conns;
+};
+
+PinChoiceScene buildPinChoiceScene(Router &router, const double penalty,
+        const bool choosePins, const double limit = 16.0) {
     router.setRoutingParameter(segmentPenalty, 10);
     router.setRoutingParameter(anglePenalty, 0);
     router.setRoutingParameter(crossingPenalty, penalty);
@@ -47,7 +54,8 @@ TEST_P(PinChoiceCrossings, FewestCrossings) {
     router.setRoutingOption(nudgeOrthogonalTouchingColinearSegments, false);
     router.setRoutingOption(performUnifyingNudgingPreprocessingStep, true);
     router.setRoutingOption(nudgeSharedPathsWithCommonEndPoint, true);
-    router.setRoutingOption(choosePinsByCrossingCount, true);
+    router.setRoutingOption(choosePinsByCrossingCount, choosePins);
+    router.setRoutingParameter(pinChoiceConnectorLimit, limit);
 
     Rectangle r1(Point(0, 0), Point(100, 50));
     Rectangle r2(Point(0, 100), Point(100, 150));
@@ -74,14 +82,21 @@ TEST_P(PinChoiceCrossings, FewestCrossings) {
     {
         conn->setRoutingType(ConnType_Orthogonal);
     }
+    return PinChoiceScene{ s1, s2, s3, s6, conns };
+}
+
+TEST_P(PinChoiceCrossings, FewestCrossings) {
+    Router router(OrthogonalRouting);
+    PinChoiceScene scene = buildPinChoiceScene(router, GetParam(), true);
     router.processTransaction();
     writeDiagramSvg(&router, testSvgPath(),
             "Expected: at most 1 crossing; no route passes left of s1 and "
             "s2.\nConnectors: s1-s3, s2-s3, s1-s6, s2-s6.",
-            { { s1, "s1" }, { s2, "s2" }, { s3, "s3" }, { s6, "s6" } });
+            { { scene.s1, "s1" }, { scene.s2, "s2" },
+              { scene.s3, "s3" }, { scene.s6, "s6" } });
 
     std::string routes;
-    for (ConnRef *conn : conns)
+    for (ConnRef *conn : scene.conns)
     {
         routes += routeToString(conn->displayRoute()) + "\n";
         EXPECT_TRUE(conn->hasValidRoute());
@@ -90,15 +105,32 @@ TEST_P(PinChoiceCrossings, FewestCrossings) {
             EXPECT_GE(p.x, 0) << "route goes round the left of s1 and s2";
         }
     }
-    EXPECT_LE(properCrossings(conns), 1) << routes;
+    EXPECT_LE(properCrossings(scene.conns), 1) << routes;
+    // The two connectors into s6 must still use two distinct exclusive pins.
+    const Point s6End1 = scene.conns[2]->displayRoute().ps.back();
+    const Point s6End2 = scene.conns[3]->displayRoute().ps.back();
+    EXPECT_NE(s6End1.y, s6End2.y)
+            << "two connectors share one exclusive pin of s6";
 }
 
-// Reproduces https://github.com/Aksem/adaptagrams/issues/108. The option
-// choosePinsByCrossingCount is set above, but this scene uses exclusive pins
-// on s3 and s6, and swapping two connectors between exclusive pins is not
-// implemented yet; the routes still cross twice. Disabled until that part of
-// #108 is resolved.
-INSTANTIATE_TEST_SUITE_P(DISABLED_Penalties, PinChoiceCrossings,
+TEST(PinChoiceCrossings, OptionOffKeepsSequentialPins) {
+    Router router(OrthogonalRouting);
+    PinChoiceScene scene = buildPinChoiceScene(router, 100.0, false);
+    router.processTransaction();
+    EXPECT_EQ(properCrossings(scene.conns), 2);
+}
+
+TEST(PinChoiceCrossings, LimitZeroDisablesExclusiveSwaps) {
+    Router router(OrthogonalRouting);
+    PinChoiceScene scene = buildPinChoiceScene(router, 100.0, true, 0.0);
+    router.processTransaction();
+    EXPECT_EQ(properCrossings(scene.conns), 2);
+}
+
+// Reproduces https://github.com/Aksem/adaptagrams/issues/108. This scene uses
+// exclusive pins on s3 and s6; swapping the two connectors between s6's
+// exclusive pins reduces the crossings from 2 to 1 without a detour.
+INSTANTIATE_TEST_SUITE_P(Penalties, PinChoiceCrossings,
         ::testing::Values(10.0, 100.0),
         [](const ::testing::TestParamInfo<double>& info) {
             return "Penalty" + std::to_string(static_cast<int>(info.param));

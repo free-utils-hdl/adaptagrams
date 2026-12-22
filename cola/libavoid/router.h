@@ -182,9 +182,12 @@ enum RoutingParameter
     //! most this many trial reroutes are made, in one transaction.  Examining a
     //! connector costs a crossing count against the other connectors, and a
     //! trial costs one reroute of that connector, so the default of 16 keeps
-    //! both small.  Raise it if you have many connectors with several equal
-    //! cost pins and want more of them reconsidered; set it to 0 to switch the
-    //! whole pass off.
+    //! both small.  A swap between two occupied exclusive pins reroutes both
+    //! connectors (two trial reroutes) and evaluates the final crossings after
+    //! nudging on snapshot-restored routes, so keep the limit small when many
+    //! exclusive pins are in use.  Raise it if you have many connectors with
+    //! several equal cost pins and want more of them reconsidered; set it to 0
+    //! to switch the whole pass off.
     //!
     //! The default is 16.
     //!
@@ -326,13 +329,16 @@ enum RoutingOption
     //! and the pin with the fewest crossings is kept even when another pin
     //! would be shorter.  Pins are only compared when they have the same
     //! connection cost, so a cost set with ShapeConnectionPin::setConnectionCost
-    //! still decides first.
+    //! still decides first.  Connectors holding different exclusive pins of
+    //! the same class may swap those pins pairwise when the swap reduces the
+    //! crossings of their nudged routes (Aksem #108).
     //!
     //! Defaults to false.
     //!
     //! @note   The work is bounded: a few connectors per transaction are tried
     //!         with a few pins each, and each trial is one reroute of that
-    //!         connector.  Only orthogonal connectors are considered.
+    //!         connector (two for an exclusive-pin swap).  Only orthogonal
+    //!         connectors are considered.
     //!
     //! @sa    crossingPenalty, ShapeConnectionPin::setConnectionCost
     //!

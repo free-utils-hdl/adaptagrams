@@ -224,11 +224,21 @@ few connectors whose endpoint has two or more pins of the same class, it routes
 the connector again with each of those pins and keeps the one with the fewest
 crossings.  Pins are only compared when they have the same connection cost, so a
 cost set with `setConnectionCost` still decides first, and only orthogonal
-connectors are considered.
+connectors are considered.  When two connectors hold different exclusive pins
+of the same class and cost, the pass also tries swapping those pins pairwise
+(Aksem #108); the comparison uses the crossings of the final nudged routes, so
+shared raw segments that nudging would turn into crossings are handled too.
+The swap trial snapshots and restores all connector routes on rejection; it
+runs the orthogonal nudging step for evaluation on snapshot-restored state
+without the topology addon, and a swap counts as two trial reroutes.
 
 The work is bounded by the `pinChoiceConnectorLimit` routing parameter: at most
 that many connectors are examined, and at most that many trial reroutes are
 made, in one transaction.  The default is 16, and 0 switches the pass off.
+Because exclusive-pin swap trials evaluate nudged routes, keep the limit small
+on large scenes that use many exclusive pins; the double nudging cost is only
+paid when a connector actually has occupied exclusive pins of the same class to
+swap.
 
 Measured on a small scene: a connector leaves a shape through one of two equal
 cost pins, and a fixed route crosses the way out of the cheaper one only.

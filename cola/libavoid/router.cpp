@@ -2234,6 +2234,57 @@ static unsigned int countRouteCrossings(const RouteIndex &index, const size_t i,
 }
 
 
+static unsigned int countRouteCrossingsBetween(const Avoid::Polygon &a,
+        const Avoid::Polygon &b)
+{
+    if ((a.size() < 2) || (b.size() < 2))
+    {
+        return 0;
+    }
+    unsigned int total = 0;
+    for (size_t p = 1; p < a.size(); ++p)
+    {
+        for (size_t q = 1; q < b.size(); ++q)
+        {
+            if (orthogonalSegmentsCross(a.ps[p - 1], a.ps[p],
+                        b.ps[q - 1], b.ps[q]))
+            {
+                ++total;
+            }
+        }
+    }
+    return total;
+}
+
+
+// Total crossings involving either of two routes at positions i and j in
+// `routes`, against all other orthogonal routes plus each other.  `conns` and
+// `routes` are parallel vectors for the whole router.
+static unsigned int countPairCrossingsInRoutes(
+        const std::vector<ConnRef *> &conns,
+        const std::vector<Polygon> &routes,
+        const size_t i, const size_t j)
+{
+    unsigned int total = countRouteCrossingsBetween(routes[i], routes[j]);
+    for (size_t k = 0; k < conns.size(); ++k)
+    {
+        if ((k == i) || (k == j))
+        {
+            continue;
+        }
+        if (!conns[k] ||
+                (conns[k]->routingType() != ConnType_Orthogonal) ||
+                (routes[k].size() < 2))
+        {
+            continue;
+        }
+        total += countRouteCrossingsBetween(routes[i], routes[k]);
+        total += countRouteCrossingsBetween(routes[j], routes[k]);
+    }
+    return total;
+}
+
+
 // Chooses between the pins of one connection pin class by counting crossings,
 // for the choosePinsByCrossingCount routing option.
 //
@@ -2435,6 +2486,354 @@ void Router::improvePinChoice(void)
                 conn->freeRoutes();
                 conn->generatePath();
                 connend->m_forced_pin = nullptr;
+            }
+        }
+    }
+
+    // The first phase can only move a connector to a pin that is currently
+    // free.  Two connectors holding different exclusive pins of the same class
+    // can sometimes remove crossings only by swapping their pins (Aksem #108).
+    // Try such pairwise swaps after the single-pin pass, keeping a swap only
+    // when it strictly reduces the total crossings in the final nudged routes.
+    //
+    // Nudging can turn shared/overlapping raw routes into crossings, so the
+    // comparison runs the same orthogonal nudging step the transaction will
+    // run after pin choice, on a snapshot-restored state.  The normal route
+    // production still runs afterwards on the accepted raw routes.
+    std::vector<ConnRef *> allConns;
+    std::map<ConnRef *, size_t> allPosition;
+    for (ConnRefList::const_iterator it = connRefs.begin();
+            it != connRefs.end(); ++it)
+    {
+        allPosition[*it] = allConns.size();
+        allConns.push_back(*it);
+    }
+
+    std::map<unsigned int, size_t> indexById;
+    for (size_t k = 0; k < index.conns.size(); ++k)
+    {
+        indexById[index.conns[k]->id()] = k;
+    }
+
+    struct ConnEndSnapshot
+    {
+        ConnEnd *end;
+        ShapeConnectionPin *activePin;
+        ShapeConnectionPin *forcedPin;
+    };
+    struct ConnSnapshot
+    {
+        ConnRef *conn;
+        PolyLine route;
+        Polygon displayRoute;
+        double routeDist;
+        VertInf *startVert;
+        bool hasValidRoute;
+        bool falsePath;
+        bool needsReroute;
+        bool needsRepaint;
+        ConnEndSnapshot ends[2];
+    };
+    auto takeSnapshot = [](ConnRef *conn) -> ConnSnapshot
+    {
+        ConnSnapshot snap;
+        snap.conn = conn;
+        snap.route = conn->m_route;
+        snap.displayRoute = conn->m_display_route;
+        snap.routeDist = conn->m_route_dist;
+        snap.startVert = conn->m_start_vert;
+        snap.hasValidRoute = conn->m_has_valid_route;
+        snap.falsePath = conn->m_false_path;
+        snap.needsReroute = conn->m_needs_reroute_flag;
+        snap.needsRepaint = conn->m_needs_repaint;
+        ConnEnd *ends[2] = { conn->m_src_connend, conn->m_dst_connend };
+        for (int i = 0; i < 2; ++i)
+        {
+            snap.ends[i].end = ends[i];
+            snap.ends[i].activePin = ends[i] ? ends[i]->m_active_pin : nullptr;
+            snap.ends[i].forcedPin = ends[i] ? ends[i]->m_forced_pin : nullptr;
+        }
+        return snap;
+    };
+    auto restoreSnapshot = [](const ConnSnapshot &snap)
+    {
+        ConnRef *conn = snap.conn;
+        for (int i = 0; i < 2; ++i)
+        {
+            ConnEnd *end = snap.ends[i].end;
+            if (end)
+            {
+                end->freeActivePin();
+                end->m_forced_pin = nullptr;
+            }
+        }
+        conn->m_route = snap.route;
+        conn->m_display_route = snap.displayRoute;
+        conn->m_route_dist = snap.routeDist;
+        conn->m_start_vert = snap.startVert;
+        conn->m_has_valid_route = snap.hasValidRoute;
+        conn->m_false_path = snap.falsePath;
+        conn->m_needs_reroute_flag = snap.needsReroute;
+        conn->m_needs_repaint = snap.needsRepaint;
+        for (int i = 0; i < 2; ++i)
+        {
+            ConnEnd *end = snap.ends[i].end;
+            if (!end)
+            {
+                continue;
+            }
+            end->m_forced_pin = snap.ends[i].forcedPin;
+            end->m_active_pin = snap.ends[i].activePin;
+            if (snap.ends[i].activePin)
+            {
+                snap.ends[i].activePin->m_connend_users.insert(end);
+            }
+        }
+    };
+
+    auto snapshotDisplayRoutes = [&]() -> std::vector<Polygon>
+    {
+        std::vector<Polygon> routes;
+        routes.reserve(allConns.size());
+        for (size_t i = 0; i < allConns.size(); ++i)
+        {
+            routes.push_back(allConns[i]->displayRoute());
+        }
+        return routes;
+    };
+    auto restoreDisplayRoutes = [&](const std::vector<Polygon> &routes)
+    {
+        for (size_t i = 0; i < allConns.size(); ++i)
+        {
+            allConns[i]->m_display_route = routes[i];
+        }
+    };
+    auto runNudgingForEvaluation = [&]()
+    {
+        // The trial only needs the geometric result; do not let the topology
+        // addon keep a half-evaluated graph state from a rejected swap.
+        TopologyAddonInterface noTopology;
+        TopologyAddonInterface *savedAddon = m_topology_addon;
+        m_topology_addon = &noTopology;
+        improveOrthogonalRoutes(this);
+        m_topology_addon = savedAddon;
+    };
+    std::vector<Polygon> rawRoutes;
+    std::vector<Polygon> finalBaseline;
+    bool haveBaseline = false;
+    auto ensureBaseline = [&]()
+    {
+        if (haveBaseline)
+        {
+            return;
+        }
+        rawRoutes = snapshotDisplayRoutes();
+        runNudgingForEvaluation();
+        finalBaseline = snapshotDisplayRoutes();
+        restoreDisplayRoutes(rawRoutes);
+        haveBaseline = true;
+    };
+
+    std::set<std::pair<size_t, size_t> > triedSwapPairs;
+    for (size_t ind = 0; ind < index.conns.size(); ++ind)
+    {
+        if ((connectorsCounted >= limit) || (connectorsTried >= limit))
+        {
+            break;
+        }
+        ConnRef *conn = index.conns[ind];
+        if (conn->hasFixedRoute())
+        {
+            continue;
+        }
+        const size_t posConn = allPosition[conn];
+        ConnEnd *ends[2] = { conn->m_src_connend, conn->m_dst_connend };
+        for (size_t endInd = 0; endInd < 2; ++endInd)
+        {
+            if ((connectorsCounted >= limit) || (connectorsTried >= limit))
+            {
+                break;
+            }
+            ConnEnd *connend = ends[endInd];
+            if (!connend || !connend->isPinConnection() ||
+                    (connend->m_anchor_obj == nullptr) ||
+                    (connend->m_forced_pin != nullptr))
+            {
+                continue;
+            }
+            ShapeConnectionPin *basePin = connend->m_active_pin;
+            if (!basePin || !basePin->m_exclusive ||
+                    (basePin->m_connend_users.size() != 1) ||
+                    (basePin->m_connend_users.count(connend) == 0))
+            {
+                continue;
+            }
+
+            // Collect the other occupied exclusive pins of this class and
+            // connection cost, in deterministic pin (creation id) order.
+            std::vector<ShapeConnectionPin *> targetPins;
+            ShapeConnectionPinSet &pins =
+                    connend->m_anchor_obj->m_connection_pins;
+            for (ShapeConnectionPinSet::iterator pinIt = pins.begin();
+                    pinIt != pins.end(); ++pinIt)
+            {
+                ShapeConnectionPin *pin = *pinIt;
+                if ((pin == basePin) ||
+                        (pin->m_class_id != connend->m_connection_pin_class_id) ||
+                        !pin->m_exclusive ||
+                        (pin->m_connection_cost != basePin->m_connection_cost) ||
+                        (pin->m_connend_users.size() != 1))
+                {
+                    continue;
+                }
+                ConnEnd *ownerEnd = *pin->m_connend_users.begin();
+                if (!ownerEnd || (ownerEnd == connend) ||
+                        (ownerEnd->m_active_pin != pin) ||
+                        (ownerEnd->m_conn_ref == nullptr) ||
+                        (ownerEnd->m_anchor_obj != connend->m_anchor_obj) ||
+                        (ownerEnd->m_connection_pin_class_id !=
+                            connend->m_connection_pin_class_id))
+                {
+                    continue;
+                }
+                ConnRef *ownerConn = ownerEnd->m_conn_ref;
+                if ((ownerConn == conn) || ownerConn->hasFixedRoute() ||
+                        (ownerConn->routingType() != ConnType_Orthogonal) ||
+                        (indexById.find(ownerConn->id()) == indexById.end()))
+                {
+                    continue;
+                }
+                targetPins.push_back(pin);
+            }
+            if (targetPins.empty())
+            {
+                continue;
+            }
+
+            ++connectorsCounted;
+            performContinuationCheck(TransactionPhaseCrossingDetection,
+                    connectorsCounted, limit);
+            if (m_abort_transaction)
+            {
+                m_in_crossing_rerouting_stage = false;
+                return;
+            }
+
+            for (size_t t = 0; t < targetPins.size(); ++t)
+            {
+                if (connectorsTried + 2 > limit)
+                {
+                    break;
+                }
+                ShapeConnectionPin *targetPin = targetPins[t];
+                if ((connend->m_active_pin != basePin) ||
+                        (targetPin->m_connend_users.size() != 1))
+                {
+                    break;
+                }
+                ConnEnd *ownerEnd = *targetPin->m_connend_users.begin();
+                if (!ownerEnd || (ownerEnd->m_active_pin != targetPin) ||
+                        (ownerEnd->m_conn_ref == nullptr))
+                {
+                    continue;
+                }
+                ConnRef *ownerConn = ownerEnd->m_conn_ref;
+                std::map<unsigned int, size_t>::const_iterator ownerIt =
+                        indexById.find(ownerConn->id());
+                if (ownerIt == indexById.end())
+                {
+                    continue;
+                }
+                const size_t posOwner = allPosition[ownerConn];
+                const size_t pairFirst = std::min(posConn, posOwner);
+                const size_t pairSecond = std::max(posConn, posOwner);
+                if (!triedSwapPairs.insert(
+                        std::make_pair(pairFirst, pairSecond)).second)
+                {
+                    continue;
+                }
+
+                ensureBaseline();
+                if (m_abort_transaction)
+                {
+                    restoreDisplayRoutes(rawRoutes);
+                    m_in_crossing_rerouting_stage = false;
+                    return;
+                }
+                const unsigned int baseCrossings = countPairCrossingsInRoutes(
+                        allConns, finalBaseline, posConn, posOwner);
+                if (baseCrossings == 0)
+                {
+                    continue;
+                }
+
+                ConnSnapshot snapA = takeSnapshot(conn);
+                ConnSnapshot snapB = takeSnapshot(ownerConn);
+
+                conn->freeActivePins();
+                ownerConn->freeActivePins();
+                connend->m_forced_pin = targetPin;
+                ownerEnd->m_forced_pin = basePin;
+                conn->makePathInvalid();
+                ownerConn->makePathInvalid();
+                conn->freeRoutes();
+                ownerConn->freeRoutes();
+                conn->generatePath();
+                ownerConn->generatePath();
+                connend->m_forced_pin = nullptr;
+                ownerEnd->m_forced_pin = nullptr;
+                connectorsTried += 2;
+
+                const bool swapped = (connend->m_active_pin == targetPin) &&
+                        (ownerEnd->m_active_pin == basePin) &&
+                        conn->hasValidRoute() && ownerConn->hasValidRoute() &&
+                        (conn->displayRoute().size() >= 2) &&
+                        (ownerConn->displayRoute().size() >= 2);
+                if (!swapped)
+                {
+                    restoreDisplayRoutes(rawRoutes);
+                    restoreSnapshot(snapA);
+                    restoreSnapshot(snapB);
+                    if (m_abort_transaction)
+                    {
+                        m_in_crossing_rerouting_stage = false;
+                        return;
+                    }
+                    continue;
+                }
+                const Polygon newRawA = conn->displayRoute();
+                const Polygon newRawB = ownerConn->displayRoute();
+
+                runNudgingForEvaluation();
+                if (m_abort_transaction)
+                {
+                    restoreDisplayRoutes(rawRoutes);
+                    restoreSnapshot(snapA);
+                    restoreSnapshot(snapB);
+                    m_in_crossing_rerouting_stage = false;
+                    return;
+                }
+                const std::vector<Polygon> trialFinal =
+                        snapshotDisplayRoutes();
+                const unsigned int newCrossings = countPairCrossingsInRoutes(
+                        allConns, trialFinal, posConn, posOwner);
+                if (newCrossings < baseCrossings)
+                {
+                    // Keep the swapped pins and raw routes; later the normal
+                    // transaction nudging produces the final routes.  The
+                    // trial's final routes are already the baseline for the
+                    // remaining candidates.
+                    restoreDisplayRoutes(rawRoutes);
+                    conn->m_display_route = newRawA;
+                    ownerConn->m_display_route = newRawB;
+                    rawRoutes[posConn] = newRawA;
+                    rawRoutes[posOwner] = newRawB;
+                    finalBaseline = trialFinal;
+                    break;
+                }
+                restoreDisplayRoutes(rawRoutes);
+                restoreSnapshot(snapA);
+                restoreSnapshot(snapB);
             }
         }
     }
