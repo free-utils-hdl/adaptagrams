@@ -30,6 +30,7 @@
 
 
 #include <cassert>
+#include <cstdint>
 #include <list>
 #include <utility>
 #include "libavoid/vertices.h"
@@ -80,6 +81,7 @@ class AVOID_EXPORT EdgeInf
         double mtstDist(void) const;
         void setMtstDist(const double joinCost);
         unsigned int uniqueId(void) const;
+        std::uint64_t uniqueId64(void) const;
 
         EdgeInf *lstPrev;
         EdgeInf *lstNext;
@@ -106,7 +108,7 @@ class AVOID_EXPORT EdgeInf
         FlagList  m_conns;
         double  m_dist;
         double  m_mtst_dist;
-        unsigned int m_unique_id;
+        std::uint64_t m_unique_id;
 };
 
 

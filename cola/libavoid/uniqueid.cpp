@@ -31,14 +31,31 @@
 // same id, and a shape's pin set (ordered by id) would then silently drop a
 // pin. Ids are only ever compared as creation order between objects of one
 // route, so interleaving with other threads' routes does not matter.
-static std::atomic<unsigned int> counter{0};
+//
+// The counter is 64-bit since #88: the old 32-bit counter wrapped after
+// 2^32 - 2 allocated objects (about 93,600 transactions of the performance01
+// scene), after which live objects could share an id and sets ordered by id
+// treated them as equal.  Ids still start at 1 and avoid 0 and the maximum
+// value; wrapping after 2^64 - 2 objects is only a documented last resort,
+// and the comparators keep distinct objects ordered by address even then.
+static std::atomic<std::uint64_t> counter{0};
 
-unsigned int getNewUniqueId() {
-    unsigned int current = counter.load(std::memory_order_relaxed);
-    unsigned int next;
+std::uint64_t getNewUniqueId() {
+    std::uint64_t current = counter.load(std::memory_order_relaxed);
+    std::uint64_t next;
     do {
-        // avoid overflow
-        next = (current == std::numeric_limits<unsigned int>::max() - 1) ? 1 : current + 1;
-    } while (!counter.compare_exchange_weak(current, next, std::memory_order_relaxed));
+        // Avoid handing out 0 and the maximum value.
+        next = (current == std::numeric_limits<std::uint64_t>::max() - 1) ?
+                1 : current + 1;
+    } while (!counter.compare_exchange_weak(current, next,
+                std::memory_order_relaxed));
     return next;
+}
+
+std::uint64_t getNewUniqueIdCounterForTesting(void) {
+    return counter.load(std::memory_order_relaxed);
+}
+
+void setNewUniqueIdCounterForTesting(std::uint64_t next) {
+    counter.store(next, std::memory_order_relaxed);
 }

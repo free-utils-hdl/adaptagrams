@@ -32,6 +32,7 @@
 #include <set>
 #include <map>
 #include <iostream>
+#include <cstdint>
 #include <cstdio>
 #include <utility>
 #include <vector>
@@ -171,7 +172,7 @@ class AVOID_EXPORT VertInf
         EdgeInfList invisList;
         unsigned int invisListSize;
         VertInf *pathNext;
-        const unsigned int uniqueId;
+        const std::uint64_t uniqueId;
 
         // The tree root and distance value used when computing MTSTs.
         // XXX: Maybe these should be allocated as a separate struct

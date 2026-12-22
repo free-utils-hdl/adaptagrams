@@ -34,15 +34,22 @@
 
 namespace Avoid {
 
-bool CmpNodePos::operator() (const Node* u, const Node* v) const 
+bool CmpNodePos::operator() (const Node* u, const Node* v) const
 {
-    if (u->pos != v->pos) 
+    if (u->pos != v->pos)
     {
         return u->pos < v->pos;
     }
 
-    // use unique ids of base objects to differentiate nodes
-    return u->uniqueId() < v->uniqueId();
+    // Use the full 64-bit creation ids of the base objects to differentiate
+    // nodes; keep distinct nodes ordered by address only after 2^64 ids.
+    const std::uint64_t uId = u->uniqueId64();
+    const std::uint64_t vId = v->uniqueId64();
+    if (uId != vId)
+    {
+        return uId < vId;
+    }
+    return std::less<const Node *>()(u, v);
 }
 
 
@@ -294,9 +301,14 @@ bool Node::isShapeInShape(Node *another)
             && max[1] <= another->max[1]);
 }
 
+std::uint64_t Node::uniqueId64(void) const
+{
+    return v ? v->m_unique_id : (c ? c->uniqueId : ss->uniqueId64);
+}
+
 unsigned int Node::uniqueId(void) const
 {
-    return v ? v->uniqueId() : (c ? c->uniqueId : ss->uniqueId);
+    return static_cast<unsigned int>(uniqueId64());
 }
 
 
@@ -322,7 +334,17 @@ int compare_events(const void *a, const void *b)
         return ea->type - eb->type;
     }
     COLA_ASSERT(ea->v != eb->v);
-    return (ea->v->uniqueId() - eb->v->uniqueId());
+    const std::uint64_t eaId = ea->v->uniqueId64();
+    const std::uint64_t ebId = eb->v->uniqueId64();
+    if (eaId != ebId)
+    {
+        return (eaId < ebId) ? -1 : 1;
+    }
+    if (ea->v == eb->v)
+    {
+        return 0;
+    }
+    return std::less<const Node *>()(ea->v, eb->v) ? -1 : 1;
 }
 
 
