@@ -129,27 +129,41 @@ ReferencingPolygon::ReferencingPolygon(const Polygon& poly, const Router *router
     COLA_ASSERT(router != nullptr);
     for (size_t i = 0; i < poly.size(); ++i)
     {
+        // Keep a fixed snapshot of every input point as the defined fallback
+        // and for fixed (id == 0) points.  Fixed points ignore vn; normalize
+        // id and vn to 0 so a copied point never looks like a reference.
+        Point fixed = poly.ps[i];
+        fixed.id = 0;
+        fixed.vn = 0;
+        psPoints[i] = fixed;
+        psRef[i] = std::make_pair((const Polygon *) nullptr,
+                (unsigned short) 0);
+
         if (poly.ps[i].id == 0)
         {
-            // Can't be referenced, so just make a copy of the point.
-            psRef[i] = std::make_pair((Polygon *) nullptr, 
-                    kUnassignedVertexNumber);
-            psPoints[i] = poly.ps[i];
+            continue;
         }
-        else
+
+        const Polygon *polyPtr = nullptr;
+        for (ObstacleList::const_iterator sh = router->m_obstacles.begin();
+                sh != router->m_obstacles.end(); ++sh)
         {
-            const Polygon *polyPtr = nullptr;
-            for (ObstacleList::const_iterator sh = router->m_obstacles.begin();
-                    sh != router->m_obstacles.end(); ++sh) 
+            if ((*sh)->id() == poly.ps[i].id)
             {
-                if ((*sh)->id() == poly.ps[i].id)
-                {
-                    const Polygon& poly = (*sh)->polygon();
-                    polyPtr = &poly;
-                    break;
-                }
+                polyPtr = &(*sh)->polygon();
+                break;
             }
-            COLA_ASSERT(polyPtr != nullptr);
+        }
+
+        // A cluster point is a dynamic obstacle-vertex reference only when it
+        // names an active obstacle and a real vertex index.  kShapeConnectionPin
+        // is the marker carried by route ends at pins/junctions, never a
+        // polygon vertex reference.  Unknown, pending, stale, or out-of-range
+        // points deterministically remain fixed snapshots (Aksem #148/#149).
+        if ((polyPtr != nullptr) &&
+                (poly.ps[i].vn != kShapeConnectionPin) &&
+                (poly.ps[i].vn < polyPtr->size()))
+        {
             psRef[i] = std::make_pair(polyPtr, poly.ps[i].vn);
         }
     }
@@ -196,9 +210,13 @@ const Point& ReferencingPolygon::at(size_t index) const
     {
         const Polygon& poly = *(psRef[index].first);
         unsigned short poly_index = psRef[index].second;
-        COLA_ASSERT(poly_index < poly.size());
-
-        return poly.ps[poly_index];
+        if (poly_index < poly.size())
+        {
+            return poly.ps[poly_index];
+        }
+        // The referenced polygon changed topology without the cluster being
+        // updated; return the fixed snapshot rather than reading past the end.
+        return psPoints[index];
     }
     else
     {

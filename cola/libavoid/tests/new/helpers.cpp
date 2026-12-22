@@ -550,6 +550,10 @@ void writeDiagramSvg(Router *router, const std::string& path,
     for (ClusterRef *cluster : router->clusterRefs)
     {
         const PolygonInterface& poly = cluster->polygon();
+        if (poly.empty())
+        {
+            continue;
+        }
         for (size_t i = 0; i < poly.size(); ++i)
         {
             include(poly.at(i));

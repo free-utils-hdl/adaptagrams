@@ -793,7 +793,13 @@ void Router::processActions(void)
 
         if (!isMove)
         {
-            // Free deleted obstacle.
+            // Free deleted obstacle.  Clusters that refer to points of its
+            // polygon drop those points while it is still alive (Aksem #134).
+            for (ClusterRefList::iterator cl = clusterRefs.begin();
+                    cl != clusterRefs.end(); ++cl)
+            {
+                (*cl)->dropPointsOf(obstacle);
+            }
             m_currently_calling_destructors = true;
             deletedObstacles.push_back(obstacle->id());
             delete obstacle;
@@ -854,6 +860,7 @@ void Router::processActions(void)
 
         if (isMove)
         {
+            const size_t oldPolySize = obstacle->polygon().size();
             if (shape)
             {
                 shape->setNewPoly(newPoly);
@@ -861,6 +868,13 @@ void Router::processActions(void)
             else
             {
                 junction->setPosition(actInf.newPosition);
+            }
+            const bool topologyChanged =
+                    (oldPolySize != obstacle->polygon().size());
+            for (ClusterRefList::iterator cl = clusterRefs.begin();
+                    cl != clusterRefs.end(); ++cl)
+            {
+                (*cl)->obstacleGeometryChanged(obstacle, topologyChanged);
             }
         }
         const Polygon& shapePoly = obstacle->routingPolygon();
@@ -1145,23 +1159,31 @@ void Router::moveJunction(JunctionRef *junction, const Point& newPosition)
 void Router::addCluster(ClusterRef *cluster)
 {
     cluster->makeActive();
-    
+
     unsigned int pid = cluster->id();
     const ReferencingPolygon& poly = cluster->polygon();
+    const bool hasGeometry = !poly.empty();
 
-    adjustClustersWithAdd(poly, pid);
-    markAllConnectorsForRerouting();
+    if (hasGeometry)
+    {
+        adjustClustersWithAdd(poly, pid);
+        markAllConnectorsForRerouting();
+    }
 }
 
 
 void Router::deleteCluster(ClusterRef *cluster)
 {
+    const bool hadGeometry = !cluster->polygon().empty();
     cluster->makeInactive();
-    
+
     unsigned int pid = cluster->id();
-    
+
     adjustClustersWithDel(pid);
-    markAllConnectorsForRerouting();
+    if (hadGeometry)
+    {
+        markAllConnectorsForRerouting();
+    }
 
     m_currently_calling_destructors = true;
     delete cluster;
@@ -3057,15 +3079,21 @@ void Router::adjustClustersWithDel(const int p_cluster)
 }
 
 
-void Router::markAllConnectorsForRerouting(void)
+void Router::markAllConnectorsForReroutingOnly(void)
 {
-    // A cluster changes clusterCrossingPenalty for every connector, so routes
-    // computed before the change may need to be redone (Aksem #135).
     for (ConnRefList::iterator it = connRefs.begin(); it != connRefs.end();
             ++it)
     {
         (*it)->m_needs_reroute_flag = true;
     }
+}
+
+
+void Router::markAllConnectorsForRerouting(void)
+{
+    // A cluster changes clusterCrossingPenalty for every connector, so routes
+    // computed before the change may need to be redone (Aksem #135).
+    markAllConnectorsForReroutingOnly();
     registerSettingsChange();
 }
 
@@ -3899,27 +3927,35 @@ void Router::outputInstanceToSVG(std::string instanceName)
     while (revClusterRefIt != clusterRefs.rend())
     {
         ClusterRef *cRef = *revClusterRefIt;
-        fprintf(fp, "<path id=\"cluster-%u\" style=\"stroke-width: 1px; "
-                "stroke: black; fill: green; opacity: 0.1;\" d=\"", 
-                cRef->id());
-        for (size_t i = 0; i < cRef->polygon().size(); ++i)
-        {
-            fprintf(fp, "%c %g %g ", ((i == 0) ? 'M' : 'L'), 
-                    cRef->polygon().at(i).x, cRef->polygon().at(i).y);
-        }
-        fprintf(fp, "Z\" />\n");
-
-        fprintf(fp, "<path id=\"cluster-%u-rect\" style=\"stroke-width: 1px; "
-                "stroke: black; fill: green; opacity: 0.1;\" d=\"", 
-                cRef->id());
-        for (size_t i = 0; i < cRef->rectangularPolygon().size(); ++i)
-        {
-            fprintf(fp, "%c %g %g ", ((i == 0) ? 'M' : 'L'), 
-                    cRef->rectangularPolygon().at(i).x, 
-                    cRef->rectangularPolygon().at(i).y);
-        }
-        fprintf(fp, "Z\" />\n");
         ++revClusterRefIt;
+        // An empty polygon (cluster emptied when its shapes were freed, or
+        // given no/degenerate points) has nothing valid to draw.
+        if (!cRef->polygon().empty())
+        {
+            fprintf(fp, "<path id=\"cluster-%u\" style=\"stroke-width: 1px; "
+                    "stroke: black; fill: green; opacity: 0.1;\" d=\"",
+                    cRef->id());
+            for (size_t i = 0; i < cRef->polygon().size(); ++i)
+            {
+                fprintf(fp, "%c %g %g ", ((i == 0) ? 'M' : 'L'),
+                        cRef->polygon().at(i).x, cRef->polygon().at(i).y);
+            }
+            fprintf(fp, "Z\" />\n");
+        }
+
+        if (!cRef->rectangularPolygon().empty())
+        {
+            fprintf(fp, "<path id=\"cluster-%u-rect\" style=\"stroke-width: "
+                    "1px; stroke: black; fill: green; opacity: 0.1;\" d=\"",
+                    cRef->id());
+            for (size_t i = 0; i < cRef->rectangularPolygon().size(); ++i)
+            {
+                fprintf(fp, "%c %g %g ", ((i == 0) ? 'M' : 'L'),
+                        cRef->rectangularPolygon().at(i).x,
+                        cRef->rectangularPolygon().at(i).y);
+            }
+            fprintf(fp, "Z\" />\n");
+        }
     }
     fprintf(fp, "</g>\n");
 

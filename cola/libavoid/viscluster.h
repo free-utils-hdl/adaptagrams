@@ -38,6 +38,7 @@ namespace Avoid {
 
 class Router;
 class VertInf;
+class Obstacle;
 class ClusterRef;
 typedef std::list<ClusterRef *> ClusterRefList;
 
@@ -80,22 +81,48 @@ class AVOID_EXPORT ClusterRef
         //! their routes respect the cluster crossing penalty
         //! (https://github.com/Aksem/adaptagrams/issues/135).
         //!
-        //! The poly argument should be used to specify a polygon boundary.
-        //! The rectangular boundary will be automatically generated from this.
-        //! The polygon boundary could be a convex hull consisting of points
-        //! from the boundaries of shapes.  For polyline routing its corners
-        //! need not be shape corners: corners without an existing shape
-        //! vertex get visibility vertices of their own (Aksem #110).
+        //! The poly argument specifies a polygon boundary.  The rectangular
+        //! boundary is generated from this.  The polygon boundary could be a
+        //! convex hull consisting of points from the boundaries of shapes.
+        //! For polyline routing its corners need not be shape corners:
+        //! corners without an existing shape vertex get visibility vertices
+        //! of their own (Aksem #110).
         //!
-        //! The cluster doesn't keep poly.  It copies each point whose id is
-        //! 0.  A point with any other id stands for point vn of the shape
-        //! with that id (the bend points of a polyline connector's route
-        //! carry these), and polygon() reads that point from the shape each
-        //! time.  The shape must already be in the router: with
-        //! transactions, a new shape enters it at the next
-        //! Router::processTransaction().  The rectangular boundary is
-        //! computed here and in setNewPoly(), and doesn't follow the shape
-        //! when it moves.
+        //! Each cluster point has one of two meanings:
+        //! - Fixed point (id == 0): x/y are copied and vn is ignored and
+        //!   normalized to 0.  The cluster never follows anything for it.
+        //! - Obstacle-vertex reference (id != 0): the point is read from vertex
+        //!   vn of the active obstacle (shape or junction) with that id.  This
+        //!   applies only while the target is in the router and vn is a real
+        //!   polygon vertex index.  In particular vn == kShapeConnectionPin
+        //!   (the marker carried by route ends at pins and junctions) is not a
+        //!   vertex index and is never treated as a vertex reference.
+        //!
+        //! Unknown, pending (not yet in the router), stale, kShapeConnectionPin
+        //! and out-of-range references are treated as fixed snapshots of their
+        //! input x/y; they never leave an unchecked pointer or uninitialized
+        //! coordinates, identically in Debug and Release (Aksem #148/#149).
+        //! With transactions, a new obstacle enters the router at the next
+        //! Router::processTransaction(); call that first to create a dynamic
+        //! reference to it.
+        //!
+        //! Referenced points follow obstacle moves while the obstacle's vertex
+        //! count is unchanged.  When the router frees a referenced shape or
+        //! junction, affected points are dropped and the other points keep
+        //! their order (Aksem #134).  polygon() and rectangularPolygon() are
+        //! kept consistent with the current resolved points (Aksem #150).
+        //!
+        //! The polygon is normalized by dropping consecutive duplicate points
+        //! and an optional final point equal to the first.  A cluster with
+        //! fewer than 3 points, a non-positive bounding box, or zero area is
+        //! empty/inactive: both polygon() and rectangularPolygon() return
+        //! empty, routing ignores it equally for orthogonal and polyline
+        //! connectors, and SVG output omits it (Aksem #151).  Near-zero
+        //! deviations or area remain the caller's responsibility.
+        //!
+        //! Cluster geometry changes caused by moving or freeing a referenced
+        //! obstacle also mark already-routed connectors for rerouting, like
+        //! explicit cluster add/delete/setNewPoly changes (#135).
         //!
         //! @note Regarding IDs:
         //!       You can let libavoid manually handle IDs by not specifying
@@ -128,7 +155,8 @@ class AVOID_EXPORT ClusterRef
         //!
         //! You should specify a polygon boundary.  The rectangular one will
         //! be generated automatically from this.  The cluster takes its
-        //! points from poly as the constructor does.
+        //! points from poly using the same reference, fallback, and
+        //! normalization rules as the constructor.
         //!
         //! @param[in]  poly    A Polygon representing the boundary of the
         //!                     cluster.
@@ -138,11 +166,13 @@ class AVOID_EXPORT ClusterRef
         unsigned int id(void) const;
         //! @brief   Returns a reference to the polygon boundary of this
         //!          cluster.
-        //! @returns A reference to the polygon boundary of the cluster.
+        //! @returns A reference to the polygon boundary of the cluster, or an
+        //!          empty polygon if the cluster is empty/inactive.
         const ReferencingPolygon& polygon(void) const;
         //! @brief   Returns a reference to the rectangular boundary of this
         //!          cluster.
-        //! @returns A reference to the rectangular boundary of the cluster.
+        //! @returns A reference to the rectangular boundary of the cluster,
+        //!          or an empty polygon if the cluster is empty/inactive.
         const Polygon& rectangularPolygon(void) const;
         //! @brief   Returns a pointer to the router scene this cluster is in.
         //! @returns A pointer to the router scene for this cluster.
@@ -156,6 +186,18 @@ class AVOID_EXPORT ClusterRef
 
         void addPolylineVertices(void);
         void removePolylineVertices(void);
+        //! Apply the point/reference normalization and update the derived
+        //! rectangular boundary (or empty both if the polygon is degenerate).
+        void normalizeGeometry(void);
+        //! Recompute polyline vertices and enclosing-cluster membership after
+        //! the resolved polygon has changed.
+        void refreshGeometryAfterChange(bool markRerouting);
+        //! Drop points referring to a freed obstacle, then refresh geometry.
+        void dropPointsOf(const Obstacle *obstacle);
+        //! Refresh geometry when a referenced obstacle moves or reshapes.
+        //! topologyChanged is true if its polygon vertex count changed.
+        void obstacleGeometryChanged(const Obstacle *obstacle,
+                bool topologyChanged);
 
         Router *m_router;
         unsigned int m_id;

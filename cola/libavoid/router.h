@@ -574,7 +574,9 @@ class AVOID_EXPORT Router {
         //! Router::setTransactionUse() for more information.
         //!
         //! You should not use the shape reference again after this call.
-        //! The router will handle freeing of the shape's memory.
+        //! The router will handle freeing of the shape's memory.  When it
+        //! frees the shape, clusters drop the points that refer to its
+        //! polygon (see ClusterRef::ClusterRef()).
         //!
         //! @param[in]  shape  Pointer reference to the shape being removed.
         //!
@@ -631,7 +633,9 @@ class AVOID_EXPORT Router {
         //! Router::setTransactionUse() for more information.
         //!
         //! You should not use the junction reference again after this call.
-        //! The router will handle freeing of the junction's memory.
+        //! The router will handle freeing of the junction's memory.  When it
+        //! frees the junction, clusters drop the points that refer to its
+        //! polygon (see ClusterRef::ClusterRef()).
         //!
         //! @param[in]  junction  Pointer reference to the junction being 
         //!                       removed.
@@ -967,6 +971,9 @@ class AVOID_EXPORT Router {
                 const int p_cluster);
         void adjustClustersWithDel(const int p_cluster);
         void markAllConnectorsForRerouting(void);
+        //! As markAllConnectorsForRerouting(), without registering a settings
+        //! change; for geometry updates made inside processActions().
+        void markAllConnectorsForReroutingOnly(void);
         void rerouteAndCallbackConnectors(void);
         bool processTransactionOnce(void);
         void processTransactionIfImmediate(void);
