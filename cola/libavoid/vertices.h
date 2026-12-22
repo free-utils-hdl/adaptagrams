@@ -128,6 +128,9 @@ class AVOID_EXPORT VertInf
         unsigned int pathLeadsBackTo(const VertInf *start) const;
         void setVisibleDirections(const ConnDirFlags directions);
         ConnDirFlags directionFrom(const VertInf *other) const;
+        // directionFrom() sees this vertex in a direction from another only
+        // when their coordinates differ by more than this.
+        static constexpr double directionEpsilon = 0.000001;
         // Checks if this vertex has the target as a visibility neighbour.
         EdgeInf *hasNeighbour(VertInf *target, bool orthogonal) const;
         void orphan(void);
@@ -155,6 +158,7 @@ class AVOID_EXPORT VertInf
         EdgeInfList invisList;
         unsigned int invisListSize;
         VertInf *pathNext;
+        const unsigned int uniqueId;
 
         // The tree root and distance value used when computing MTSTs.
         // XXX: Maybe these should be allocated as a separate struct

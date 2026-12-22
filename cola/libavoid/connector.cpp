@@ -37,6 +37,7 @@
 #include "libavoid/visibility.h"
 #include "libavoid/debug.h"
 #include "libavoid/assertions.h"
+#include "libavoid/obstacle.h"
 #include "libavoid/junction.h"
 #include "libavoid/makepath.h"
 #include "libavoid/debughandler.h"
@@ -55,6 +56,7 @@ ConnRef::ConnRef(Router *router, const unsigned int id)
       m_active(false),
       m_hate_crossings(false),
       m_has_fixed_route(false),
+      m_has_valid_route(false),
       m_route_dist(0),
       m_src_vert(nullptr),
       m_dst_vert(nullptr),
@@ -85,6 +87,7 @@ ConnRef::ConnRef(Router *router, const ConnEnd& src, const ConnEnd& dst,
       m_active(false),
       m_hate_crossings(false),
       m_has_fixed_route(false),
+      m_has_valid_route(false),
       m_route_dist(0),
       m_src_vert(nullptr),
       m_dst_vert(nullptr),
@@ -115,6 +118,12 @@ ConnRef::~ConnRef()
         abort();
     }
 
+    detachFromRouter();
+}
+
+
+void ConnRef::detachFromRouter(void)
+{
     m_router->m_conn_reroute_flags.removeConn(this);
 
     m_router->removeObjectFromQueuedActions(this);
@@ -222,20 +231,30 @@ void ConnRef::setRoutingCheckpoints(const std::vector<Checkpoint>& checkpoints)
             vertexVisibility(m_checkpoint_vertices[i], nullptr, true, true);
         }
     }
+
+    makePathInvalid();
+    m_router->modifyConnector(this);
 }
 
 
 void ConnRef::common_updateEndPoint(const unsigned int type, ConnEnd connEnd)
 {
+    // The connEnd is a copy of a ConnEnd that will get disconnected,
+    // so don't leave it looking like it is still connected.  The pin
+    // assignment in the copy belongs to the previous transaction as well, so
+    // clear that too: keeping it would place the endpoint vertex on the pin
+    // instead of at the shape centre, which is where a newly created
+    // connector's vertex goes.  The two start their A* search from different
+    // places and can return different routes of equal length and bends, even
+    // when the input did not change (issue #89).
+    connEnd.m_conn_ref = nullptr;
+    connEnd.m_active_pin = nullptr;
+
     const Point& point = connEnd.position();
     //db_printf("common_updateEndPoint(%d,(pid=%d,vn=%d,(%f,%f)))\n",
     //      type,point.id,point.vn,point.x,point.y);
     COLA_ASSERT((type == (unsigned int) VertID::src) ||
                 (type == (unsigned int) VertID::tar));
-
-    // The connEnd is a copy of a ConnEnd that will get disconnected,
-    // so don't leave it looking like it is still connected.
-    connEnd.m_conn_ref = nullptr;
 
     if (!m_active)
     {
@@ -637,6 +656,58 @@ bool ConnRef::hasFixedRoute(void) const
     return m_has_fixed_route;
 }
 
+bool ConnRef::hasValidRoute(void) const
+{
+    return m_has_valid_route;
+}
+
+bool ConnRef::hasCrossingObstacles(void) const
+{
+    const PolyLine& output_route = m_route;
+    if (output_route.size() < 2)
+    {
+        return false;
+    }
+
+    std::pair<Obstacle *, Obstacle *> anchors = endpointAnchors();
+    for (ObstacleList::const_iterator obstIt =
+            m_router->m_obstacles.begin();
+            obstIt != m_router->m_obstacles.end(); ++obstIt)
+    {
+        Obstacle *obstacle = *obstIt;
+        if (obstacle == anchors.first || obstacle == anchors.second)
+        {
+            continue;
+        }
+
+        Polygon obsPoly = obstacle->routingPolygon();
+
+        for (size_t i = 0; i < output_route.size() - 1; ++i)
+        {
+            const Point& p1 = output_route.ps[i];
+            const Point& p2 = output_route.ps[i + 1];
+
+            for (size_t j = 0; j < obsPoly.size(); ++j)
+            {
+                size_t nextJ = (j + 1) % obsPoly.size();
+                if (segmentIntersect(p1, p2,
+                        obsPoly.ps[j], obsPoly.ps[nextJ]))
+                {
+                    return true;
+                }
+            }
+
+            // Also check if a route point lies inside the obstacle.
+            if (inPoly(obsPoly, p1, false))
+            {
+                return true;
+            }
+        }
+    }
+
+    return false;
+}
+
 void ConnRef::clearFixedRoute(void)
 {
     m_has_fixed_route = false;
@@ -942,6 +1013,7 @@ bool ConnRef::generatePath(void)
 
     m_false_path = false;
     m_needs_reroute_flag = false;
+    m_has_valid_route = true;
 
     m_start_vert = m_src_vert;
 
@@ -978,6 +1050,14 @@ bool ConnRef::generatePath(void)
         generateCheckpointsPath(path, vertices);
     }
 
+    if (m_router->transactionAborted())
+    {
+        assignConnectionPinVisibility(false);
+        freeRoutes();
+        m_has_valid_route = false;
+        m_needs_reroute_flag = true;
+        return false;
+    }
     COLA_ASSERT(vertices.size() >= 2);
     COLA_ASSERT(vertices[0] == src());
     COLA_ASSERT(vertices[vertices.size() - 1] == dst());
@@ -1027,14 +1107,41 @@ bool ConnRef::generatePath(void)
         m_dst_connend->usePinVertex(vertices[vertices.size() - 2]);
     }
     clippedPath.insert(clippedPath.end(), pathBegin, pathEnd);
-    
+
+    // When the A* search finds no path, generateCheckpointsPath() falls back to
+    // a straight line between the endpoints, and for an orthogonal connector
+    // that line is not orthogonal (issue #26).  Insert a bend in every such
+    // segment so the route stays orthogonal; the endpoint positions, which is
+    // where the connector is attached, are kept.
+    if ((m_type == ConnType_Orthogonal) && !clippedPath.empty())
+    {
+        std::vector<Point> orthogonalPath;
+        orthogonalPath.push_back(clippedPath[0]);
+        for (size_t i = 1; i < clippedPath.size(); ++i)
+        {
+            const Point &prev = orthogonalPath[orthogonalPath.size() - 1];
+            const Point &curr = clippedPath[i];
+            if ((prev.x != curr.x) && (prev.y != curr.y))
+            {
+                // Corner point, tagged like a connector point so that the
+                // nudging stages treat it as belonging to this connector.
+                Point bend(prev.x, curr.y);
+                bend.id = m_id;
+                bend.vn = kUnassignedVertexNumber;
+                orthogonalPath.push_back(bend);
+            }
+            orthogonalPath.push_back(curr);
+        }
+        clippedPath.swap(orthogonalPath);
+    }
+
     // Clear visibility edges added for connection pins dummy vertices.
     assignConnectionPinVisibility(false);
 
     freeRoutes();
     PolyLine& output_route = m_route;
     output_route.ps = clippedPath;
- 
+
 #ifdef PATHDEBUG
     db_printf("Output route:\n");
     for (size_t i = 0; i < output_route.ps.size(); ++i)
@@ -1106,6 +1213,9 @@ void ConnRef::generateCheckpointsPath(std::vector<Point>& path,
             end->setVisibleDirections(ConnDirAll);
         }
 
+        if (m_router->transactionAborted())
+            return;
+
         // Process the path.
         int pathlen = end->pathLeadsBackTo(start);
         if (pathlen >= 2)
@@ -1138,6 +1248,7 @@ void ConnRef::generateCheckpointsPath(std::vector<Point>& path,
             // There is no valid path.
             db_printf("Warning: Path not found...\n");
             m_needs_reroute_flag = true;
+            m_has_valid_route = false;
             
             path.push_back(dst()->point);
             vertices.push_back(dst());
@@ -1203,6 +1314,8 @@ void ConnRef::generateStandardPath(std::vector<Point>& path,
     {
         AStarPath aStar;
         aStar.search(this, src(), dst(), start());
+        if (m_router->transactionAborted())
+            return;
         pathlen = dst()->pathLeadsBackTo(src());
         if (pathlen < 2)
         {
@@ -1269,6 +1382,7 @@ void ConnRef::generateStandardPath(std::vector<Point>& path,
         // There is no valid path.
         db_printf("Warning: Path not found...\n");
         m_needs_reroute_flag = true;
+        m_has_valid_route = false;
         pathlen = 2;
         tar->pathNext = m_src_vert;
         if ((m_type == ConnType_PolyLine) && m_router->InvisibilityGrph)

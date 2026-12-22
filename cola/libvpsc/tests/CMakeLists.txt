@@ -40,6 +40,11 @@ function(add_vpsc_test)
 
     adaptagrams_set_test_environment(${VPSC_TEST_NAME})
 
+    if(ADAPTAGRAMS_SANITIZE)
+        set_tests_properties(${VPSC_TEST_NAME} PROPERTIES
+            ENVIRONMENT "ASAN_OPTIONS=detect_leaks=0")
+    endif()
+
 endfunction()
 
 add_vpsc_test(NAME satisfy_inc SOURCES satisfy_inc.cpp)

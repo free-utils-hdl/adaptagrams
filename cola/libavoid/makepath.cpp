@@ -891,7 +891,7 @@ class CmpVisEdgeRotation
             {
                 return u->rotationLessThan(_lastPt, v);
             }
-            return u < v;
+            return u->uniqueId() < v->uniqueId();
         }
     private:
         const VertInf *_lastPt;
@@ -1146,6 +1146,14 @@ void AStarPathPrivate::search(ConnRef *lineRef, VertInf *src, VertInf *tar, Vert
     }
     else
     {
+        // Without rubber-band routing, start is the connector's source
+        // vertex or one of its checkpoints, and only the previous segment of
+        // its checkpoint path sets start->pathNext: other connectors'
+        // searches skip the endpoint and checkpoint vertices that aren't
+        // their target, and the hyperedge spanning tree clears the pathNext
+        // it sets (https://github.com/Aksem/adaptagrams/issues/59). With
+        // rubber-band routing, start is a vertex of the previous route, and
+        // pathNext is whatever the last search through it left.
         if (start->pathNext)
         {
             // If we are doing checkpoint routing and have already done one
@@ -1183,6 +1191,12 @@ void AStarPathPrivate::search(ConnRef *lineRef, VertInf *src, VertInf *tar, Vert
     // Continue until the queue is empty.
     while (!PENDING.empty())
     {
+        // A single dense-graph search can outlast the interval between
+        // connectors. Let the host process progress events during it too.
+        if ((exploredCount % 256) == 0)
+            router->performContinuationCheck(TransactionPhaseRouteSearch, 0, 1);
+        if (router->transactionAborted())
+            break; // Fall through to the normal A* state cleanup.
         TIMER_VAR_ADD(router, 0, 1);
         // Set the Node with lowest f value to BESTNODE.
         // Since the ANode operator< is reversed, the head of the
@@ -1443,8 +1457,11 @@ void AStarPathPrivate::search(ConnRef *lineRef, VertInf *src, VertInf *tar, Vert
                 if (node.inf->id.isDummyPinHelper())
                 {
                     // This is connecting to a connection pin helper vertex.
-                    // There should be no additional cost for this step.
-                    node.g = bestNode->g;
+                    // The edge cost is the connection cost of the pin (see
+                    // ConnEnd::assignPinVisibilityTo()), so it has to be added
+                    // rather than discarded, or the cost never affects which
+                    // pin the route uses (issue #86).
+                    node.g = bestNode->g + edgeDist;
                 }
                 else
                 {

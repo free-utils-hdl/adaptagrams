@@ -131,11 +131,23 @@ set(TEST_CASES
     validPaths01
     validPaths02
     vertlineassertion
+    connectionPinCost01
+    connectionpinRegression
+    fixedRoute01
+    moveShapeToSameRect01
+    nudgingNoLeftBdry
 )
 
 foreach(TEST_CASE IN LISTS TEST_CASES)
     add_avoid_test(NAME ${TEST_CASE} SOURCES ${TEST_CASE}.cpp)
 endforeach()
+
+if(ADAPTAGRAMS_SANITIZE)
+    # Known leaks in old-style tests: hyperedge improvement leaks tree nodes
+    # for cyclic hyperedges, and improveHyperedge05 never deletes its router.
+    set_tests_properties(endlessLoop01 improveHyperedge05
+            PROPERTIES ENVIRONMENT "ASAN_OPTIONS=detect_leaks=0")
+endif()
 
 
 # GoogleTest-based tests. The tests of the fork (cola/libavoid/tests/new/) are
@@ -151,6 +163,28 @@ else()
 endif()
 
 set(NEW_TEST_CASES
+    checkpointDirections
+    checkpointReroute
+    clusterCrossing
+    clusterLifetime
+    connectionPinCost
+    connectorChanges
+    determinism
+    fixedRoute
+    hasValidRoute
+    hyperedgeObjectLists
+    hyperedgeRerouterRegistrations
+    junctionMerge
+    moveShapeOntoItself
+    nudgeSharedPaths
+    routingCancellation
+    threads
+    transformConnectionPins
+    vpsc
+    orthogonal/hierarchical
+    orthogonal/nudging
+    orthogonal/oneSidedChannels
+    orthogonal/unsatisfiedRanges
 )
 
 foreach(TEST_CASE IN LISTS NEW_TEST_CASES)

@@ -43,6 +43,13 @@ function(add_dialect_test)
 
     adaptagrams_set_test_environment(${DIALECT_TEST_NAME})
 
+    if(ADAPTAGRAMS_SANITIZE)
+        # Old-style tests do not delete all objects they create; keep ASan and
+        # UBSan checks but disable LeakSanitizer for them.
+        set_tests_properties(${DIALECT_TEST_NAME} PROPERTIES
+            ENVIRONMENT "ASAN_OPTIONS=detect_leaks=0")
+    endif()
+
 endfunction()
 
 file(MAKE_DIRECTORY ${CMAKE_CURRENT_BINARY_DIR}/output/svg)
@@ -126,6 +133,7 @@ add_dialect_test(NAME treeplacement03 SOURCES treeplacement03.cpp)
 add_dialect_test(NAME trees SOURCES trees.cpp)
 add_dialect_test(NAME trees2 SOURCES trees2.cpp)
 add_dialect_test(NAME vpsc01 SOURCES vpsc01.cpp)
+add_dialect_test(NAME holaNodeEdges SOURCES holaNodeEdges.cpp)
 
 # These take a few minutes each and are disabled in the automake build as well.
 if(BUILD_SLOW_TESTS)

@@ -18,7 +18,8 @@ check_PROGRAMS = \
   nearalign01 nearalign02 nearby negativesepco negativezero nodeconfig01 nudgeopt \
   partition01 peel planarise01 planarise02 projseq01 readconstraints \
   rotate01 rotate02 rotate03 rotate04 routing01 sep_matrix_iter solidify symmtree \
-  tglf01 treeboxes01 treeplacement01 treeplacement02 treeplacement03 trees trees2 vpsc01
+  tglf01 treeboxes01 treeplacement01 treeplacement02 treeplacement03 trees trees2 vpsc01 \
+  holaNodeEdges
 
 # Tests that take a few minutes each, so they are not part of "make check":
 #
@@ -108,6 +109,7 @@ treeplacement03_SOURCES = treeplacement03.cpp
 trees_SOURCES = trees.cpp
 trees2_SOURCES = trees2.cpp
 vpsc01_SOURCES = vpsc01.cpp
+holaNodeEdges_SOURCES = holaNodeEdges.cpp
 holasbgn01_SOURCES = holasbgn01.cpp
 holasbgn02_SOURCES = holasbgn02.cpp
 holametro01_SOURCES = holametro01.cpp

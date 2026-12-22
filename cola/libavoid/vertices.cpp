@@ -33,6 +33,7 @@
 #include "libavoid/router.h"
 #include "libavoid/assertions.h"
 #include "libavoid/connend.h"
+#include "uniqueid.h"
 
 using std::ostream;
 
@@ -169,7 +170,8 @@ VertInf::VertInf(Router *router, const VertID& vid, const Point& vpoint,
       m_orthogonalPartner(nullptr),
       m_treeRoot(nullptr),
       visDirections(ConnDirNone),
-      orthogVisPropFlags(0)
+      orthogVisPropFlags(0),
+      uniqueId(getNewUniqueId())
 {
     point.id = vid.objID;
     point.vn = vid.vn;
@@ -286,20 +288,28 @@ void VertInf::orphan(void)
 }
 
 // Returns the direction of this vertex relative to the other specified vertex.
+// As everywhere in libavoid, x increases to the right and y increases
+// downwards, so relative to the other vertex this vertex is:
+//   ConnDirUp    - smaller y        ConnDirLeft  - smaller x
+//   ConnDirDown  - larger y         ConnDirRight - larger x
+// A diagonal offset yields two flags; coincident points yield ConnDirNone.
 //
+// Needed in C++11 by code that takes its address or binds a reference to it.
+constexpr double VertInf::directionEpsilon;
+
 ConnDirFlags VertInf::directionFrom(const VertInf *other) const
 {
-    double epsilon = 0.000001;
+    const double epsilon = VertInf::directionEpsilon;
     Point thisPoint = point;
     Point otherPoint = other->point;
     Point diff = thisPoint - otherPoint;
 
     ConnDirFlags directions = ConnDirNone;
-    if (diff.y > epsilon)
+    if (diff.y < -epsilon)
     {
         directions |= ConnDirUp;
     }
-    if (diff.y < -epsilon)
+    if (diff.y > epsilon)
     {
         directions |= ConnDirDown;
     }

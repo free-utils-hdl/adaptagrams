@@ -51,6 +51,11 @@ function(add_topology_test)
 
     adaptagrams_set_test_environment(${TOPOLOGY_TEST_NAME})
 
+    if(ADAPTAGRAMS_SANITIZE)
+        set_tests_properties(${TOPOLOGY_TEST_NAME} PROPERTIES
+            ENVIRONMENT "ASAN_OPTIONS=detect_leaks=0")
+    endif()
+
 endfunction()
 
 

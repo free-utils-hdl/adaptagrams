@@ -27,6 +27,7 @@
 #include <string>
 #include <iostream>
 #include <cmath>
+#include <vector>
 
 #include "libvpsc/rectangle.h"
 #include "libavoid/libavoid.h"
@@ -51,6 +52,56 @@ using namespace dialect;
 
 using std::string;
 
+namespace {
+
+// doHOLA() peels and otherwise dismantles a copy of G that shares its Node
+// objects with G.  Those operations call Node::removeEdge() (and can add
+// edges to working copies), which would leave the caller's Nodes with
+// incomplete edge lookup tables and wrong degrees.  Keep the caller's Node
+// edge lookups intact for the whole call, including early returns and
+// exceptions, so that a Graph stays consistent after doHOLA() and can be laid
+// out again or queried by getConnComps()/getDegree().
+class NodeEdgeLookupGuard
+{
+    public:
+        struct Saved
+        {
+            Node_SP node;
+            EdgesById edges;
+            EdgesById edgesByOppId;
+            unsigned degree;
+        };
+
+        explicit NodeEdgeLookupGuard(Graph &G)
+        {
+            for (const auto &p : G.getNodeLookup())
+            {
+                Saved saved;
+                saved.node = p.second;
+                saved.node->saveEdgeLookup(saved.edges,
+                        saved.edgesByOppId, saved.degree);
+                m_saved.push_back(saved);
+            }
+        }
+
+        ~NodeEdgeLookupGuard()
+        {
+            for (Saved &saved : m_saved)
+            {
+                saved.node->restoreEdgeLookup(saved.edges,
+                        saved.edgesByOppId, saved.degree);
+            }
+        }
+
+        NodeEdgeLookupGuard(const NodeEdgeLookupGuard&) = delete;
+        NodeEdgeLookupGuard& operator=(const NodeEdgeLookupGuard&) = delete;
+
+    private:
+        std::vector<Saved> m_saved;
+};
+
+} // namespace
+
 void dialect::doHOLA(Graph &G) {
     HolaOpts opts;
     doHOLA(G, opts);
@@ -60,6 +111,9 @@ void dialect::doHOLA(Graph &G, const HolaOpts &holaOpts, Logger *logger) {
 
     // If there's no edges, there's nothing to do.
     if (G.getNumEdges() == 0) return;
+
+    // Preserve the caller's Node edge lookups while working on a copy of G.
+    NodeEdgeLookupGuard edgeLookupGuard(G);
 
     // Prepare logging functions in case a logger is given.
     std::function<void(Graph&, string)> log = [logger](Graph &H, string name)->void{

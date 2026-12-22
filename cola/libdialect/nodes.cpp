@@ -79,6 +79,20 @@ void Node::removeEdge(const Edge &edge) {
     --m_degree;
 }
 
+void Node::saveEdgeLookup(EdgesById &edges, EdgesById &edgesByOppId,
+        unsigned &degree) const {
+    edges = m_edges;
+    edgesByOppId = m_edges_by_opp_id;
+    degree = m_degree;
+}
+
+void Node::restoreEdgeLookup(const EdgesById &edges,
+        const EdgesById &edgesByOppId, unsigned degree) {
+    m_edges = edges;
+    m_edges_by_opp_id = edgesByOppId;
+    m_degree = degree;
+}
+
 void Node::setCentre(double cx, double cy) {
     m_cx = cx;
     m_cy = cy;

@@ -86,12 +86,35 @@ class AVOID_EXPORT Checkpoint
         //! the directions specified.  Give Avoid::ConnDirAll to specify all
         //! directions.
         //!
+        //! Directions name sides of the checkpoint, as for
+        //! Avoid::ShapeConnectionPin visibility directions (see
+        //! Avoid::ConnDirFlag).  x increases to the right and y increases
+        //! downwards, so Avoid::ConnDirUp / Avoid::ConnDirDown are the sides
+        //! with smaller / larger y, and Avoid::ConnDirLeft /
+        //! Avoid::ConnDirRight the sides with smaller / larger x.
+        //!
+        //! In orthogonal routing, when the route may leave towards or come in
+        //! from a side beyond which nothing lies (no shape, junction,
+        //! connector end or other checkpoint), the router adds room beyond the
+        //! scene on that side, and the route turns there when that side is its
+        //! cheapest way: at the routing parameter Avoid::idealNudgingDistance
+        //! from the scene's outermost point, or 1 from it when that parameter
+        //! is 0 or too small to tell the two apart (at coordinates near 2^53
+        //! there may be no room). Nudging can move that segment, as any other.
+        //! A connector with a fixed route adds no room: it isn't routed.
+        //! Every orthogonal connector is routed on the same visibility graph,
+        //! so the other connectors in the scene can use that room too, for
+        //! example to go around a cluster they would otherwise cross, or,
+        //! with Avoid::crossingPenalty set, to avoid crossing this connector
+        //! where it leaves the scene.
+        //!
         //! @param[in] p  The Point that must be visited.
         //! @param[in] ad Avoid::ConnDirFlags denoting arrival directions for
-        //!               the connector portion leading up to this checkpoint.
+        //!               the connector portion leading up to this checkpoint,
+        //!               i.e., the sides it may come in from.
         //! @param[in] dd Avoid::ConnDirFlags denoting departure directions 
         //!               for the connector portion leading away from this 
-        //!               checkpoint.
+        //!               checkpoint, i.e., the sides it may leave towards.
         Checkpoint(const Point& p, ConnDirFlags ad, ConnDirFlags dd)
             : point(p),
               arrivalDirections(ad),
@@ -389,6 +412,41 @@ class AVOID_EXPORT ConnRef
         //!
         bool hasFixedRoute(void) const;
 
+        //! @brief  Returns whether the connector has a valid route.
+        //!
+        //! A route is considered valid when the router was able to find
+        //! a path that avoids obstacles.  When no obstacle-avoiding
+        //! path can be found (e.g., when the source or destination
+        //! lies inside an obstacle, or when obstacles completely block
+        //! all paths), the router falls back to a direct straight-line
+        //! route between the endpoints, and this method will return
+        //! false.
+        //!
+        //! @note   The result is only meaningful after a call to
+        //!         Router::processTransaction().
+        //!
+        //! @return True if an obstacle-avoiding route was found,
+        //!         false if the route is a direct fallback.
+        //!
+        bool hasValidRoute(void) const;
+
+        //! @brief  Returns whether the connector's route crosses any
+        //!         obstacles that the connector is not attached to.
+        //!
+        //! After routing, the computed path may pass through obstacle
+        //! boundaries (e.g., when a connector endpoint is inside an
+        //! obstacle, or when the orthogonal router routes through
+        //! overlapping shapes).  This method checks all route segments
+        //! against all non-endpoint obstacles in the scene.
+        //!
+        //! @note   The result is only meaningful after a call to
+        //!         Router::processTransaction().
+        //!
+        //! @return True if the route crosses at least one obstacle,
+        //!         false if the route is obstacle-free.
+        //!
+        bool hasCrossingObstacles(void) const;
+
         //! @brief  Returns the connector to being automatically routed if it
         //!         was marked as fixed.
         //!
@@ -423,6 +481,10 @@ class AVOID_EXPORT ConnRef
 
         PolyLine& routeRef(void);
         void freeRoutes(void);
+        // Removes this connector from the router's scene: frees its
+        // vertices and connection ends and takes it out of the router's
+        // lists.  Safe to call more than once.
+        void detachFromRouter(void);
         void performCallback(void);
         bool generatePath(void);
         void generateCheckpointsPath(std::vector<Point>& path,
@@ -451,6 +513,7 @@ class AVOID_EXPORT ConnRef
         bool m_initialised:1;
         bool m_hate_crossings:1;
         bool m_has_fixed_route:1;
+        bool m_has_valid_route:1;
         PolyLine m_route;
         Polygon m_display_route;
         double m_route_dist;

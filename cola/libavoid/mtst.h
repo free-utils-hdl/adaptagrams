@@ -69,14 +69,20 @@ class AVOID_EXPORT MinimumTerminalSpanningTree
 {
     public:
         MinimumTerminalSpanningTree(Router *router,
-                std::set<VertInf *> terminals,
+                const VertexSet& terminals,
                 JunctionHyperedgeTreeNodeMap *hyperedgeTreeJunctions = nullptr);
         ~MinimumTerminalSpanningTree();
 
-        // Uses Interleaved construction of the MTST and SPTF (heuristic 2 
+        // Uses Interleaved construction of the MTST and SPTF (heuristic 2
         // from paper).  This is the preferred construction approach.
+        // It overwrites pathNext, m_orthogonalPartner, m_treeRoot and
+        // sptfDist of every vertex of the router, and clears all but
+        // sptfDist when it ends, so no vertex points to the temporary
+        // vertices it frees and no search starts from its paths.
         void constructInterleaved(void);
         // Uses Sequential construction of the MTST (heuristic 1 from paper).
+        // Unused. Unlike constructInterleaved(), it leaves pathNext of the
+        // vertices it reached set, some to temporary vertices it frees.
         void constructSequential(void);
         
         void setDebuggingOutput(FILE *fp, unsigned int counter);
@@ -106,8 +112,8 @@ class AVOID_EXPORT MinimumTerminalSpanningTree
 
         Router *router;
         bool isOrthogonal;
-        std::set<VertInf *> terminals;
-        std::set<VertInf *> origTerminals;
+        VertexSet terminals;
+        VertexSet origTerminals;
         JunctionHyperedgeTreeNodeMap *hyperedgeTreeJunctions;
 
         VertexNodeMap nodes;

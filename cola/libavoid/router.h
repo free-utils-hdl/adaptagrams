@@ -22,6 +22,8 @@
  * Author(s):  Michael Wybrow
 */
 
+// Modified by Giulio Cocconi, for use in the SILICON Project, 2026
+
 //! @file    router.h
 //! @brief   Contains the interface for the Router class.
 
@@ -421,6 +423,7 @@ class AVOID_EXPORT Router {
         bool SelectiveReroute;
         
         bool PartialFeedback;
+        // rubber band routing works currently only in polyline mode
         bool RubberBandRouting;
         
 
@@ -550,9 +553,10 @@ class AVOID_EXPORT Router {
         
         //! @brief Remove a connector from the router scene.
         //!
-        //! If the router is using transactions, then this action will occur
-        //! the next time Router::processTransaction() is called.  See
-        //! Router::setTransactionUse() for more information.
+        //! The connector is removed from the scene at once, and its memory
+        //! is freed the next time Router::processTransaction() is called,
+        //! or when the router is destroyed.  Calling this again for the
+        //! same connector before then has no effect.
         //!
         //! You should not use the connector reference again after this call.
         //! The router will handle freeing of the connector's memory.
@@ -561,6 +565,21 @@ class AVOID_EXPORT Router {
         //!                        removed.
         //!
         void deleteConnector(ConnRef *connector);
+
+        //! @brief Remove a cluster from the router scene and free it.
+        //!
+        //! Both happen at once, whether or not the router is using
+        //! transactions.  Connectors already routed are not rerouted because
+        //! of it: they keep any detour around the cluster until something
+        //! else makes the router reroute them
+        //! (https://github.com/Aksem/adaptagrams/issues/135).
+        //!
+        //! You should not use the cluster reference again after this call.
+        //!
+        //! @param[in]  cluster  Pointer reference to the cluster being
+        //!                      removed.
+        //!
+        void deleteCluster(ClusterRef *cluster);
 
         //! @brief Move an existing junction within the router scene.
         //!
@@ -740,6 +759,10 @@ class AVOID_EXPORT Router {
         //!
         //! @return  Whether the router should continue the transaction.
         //!          This is true in the default (empty) implementation.
+        //! True when the current transaction was cancelled. Routes from that
+        //! transaction must not be used; a later transaction may retry routing.
+        bool transactionAborted() const { return m_abort_transaction; }
+
         virtual bool shouldContinueTransactionWithProgress(
                 unsigned int elapsedTime, unsigned int phaseNumber, 
                 unsigned int totalPhases, double proportion);
@@ -748,13 +771,19 @@ class AVOID_EXPORT Router {
         //!         lists of junctions and connectors created and deleted
         //!         during hyperedge improvement.
         //!
-        //! This method will only return information once the router has
-        //! processed the transaction.  You should read and act on this 
-        //! information before processTransaction() is called again.
+        //! The lists describe the last call to processTransaction(), and are
+        //! empty if hyperedge improvement did not run in it.  They, and
+        //! every object in them, stay valid until processTransaction() is
+        //! called again.
         //!
-        //! After calling this you should no longer refer to any of the
-        //! objects in the "deleted" lists --- the router will delete these 
-        //! and free their memory at its convenience.
+        //! Treat objects in the "deleted" lists as deleted: until the next
+        //! processTransaction() you may still compare their pointers and
+        //! read their id(), but do not call any other method on them, and
+        //! do not delete them yourself.  The router frees them during the
+        //! next processTransaction().
+        //!
+        //! An object created and deleted in the same transaction may appear
+        //! in both a "new" and a "deleted" list.
         //!
         //! @return A HyperedgeNewAndDeletedObjectLists containing lists of 
         //!         junctions and connectors created and deleted.
@@ -769,7 +798,6 @@ class AVOID_EXPORT Router {
         // need to cal this.  Instead use processTransaction().
         void processActions(void);
         
-        void deleteCluster(ClusterRef *cluster);
         void attachedShapes(IntList &shapes, const unsigned int shapeId,
                 const unsigned int type);
         void attachedConns(IntList &conns, const unsigned int shapeId,
@@ -861,8 +889,8 @@ class AVOID_EXPORT Router {
         HyperedgeRerouter m_hyperedge_rerouter;
         
         // Progress tracking and transaction cancelling.
-        clock_t m_transaction_start_time;
-        bool m_abort_transaction;
+        clock_t m_transaction_start_time = clock();
+        bool m_abort_transaction = false;
         
         TopologyAddonInterface *m_topology_addon;
 

@@ -24,6 +24,7 @@ set(LIB_SOURCES
     viscluster.cpp
     visibility.cpp
     vpsc.cpp
+    uniqueid.cpp
 )
 
 set(LIB_HEADERS
@@ -55,6 +56,8 @@ set(LIB_HEADERS
     viscluster.h
     visibility.h
     vpsc.h
+    uniqueid.h
+    nudging.h
 )
 
 

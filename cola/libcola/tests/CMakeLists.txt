@@ -57,6 +57,13 @@ function(add_cola_test)
 
     adaptagrams_set_test_environment(${COLA_TEST_NAME})
 
+    if(ADAPTAGRAMS_SANITIZE)
+        # These old-style tests intentionally do not delete all objects; keep
+        # ASan/UBSan checks on but disable LeakSanitizer for them.
+        set_tests_properties(${COLA_TEST_NAME} PROPERTIES
+            ENVIRONMENT "ASAN_OPTIONS=detect_leaks=0")
+    endif()
+
 endfunction()
 
 

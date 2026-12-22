@@ -34,6 +34,7 @@
 #include <utility>
 
 #include "libavoid/geomtypes.h"
+#include "libavoid/hyperedge.h"
 
 //#define MAJOR_HYPEREDGE_IMPROVEMENT_DEBUG
 
@@ -76,7 +77,8 @@ struct AVOID_EXPORT HyperedgeTreeNode
     void spliceEdgesFrom(HyperedgeTreeNode *oldNode);
     void writeEdgesToConns(HyperedgeTreeEdge *ignored, size_t pass);
     void addConns(HyperedgeTreeEdge *ignored, Router *router, 
-            ConnRefList& oldConns, ConnRef *conn);
+            ConnRefList& oldConns, const VertexConnEndMap& terminalConnEnds,
+            ConnRef *conn);
     void updateConnEnds(HyperedgeTreeEdge *ignored, bool forward,
             ConnRefList& changedConns);
     void listJunctionsAndConnectors(HyperedgeTreeEdge *ignored,
@@ -93,6 +95,9 @@ struct AVOID_EXPORT HyperedgeTreeNode
     bool isConnectorSource;
     bool isPinDummyEndpoint;
     bool visited;
+    // Creation order: CmpNodesInDim's tie-break, in place of the node's
+    // address, so results do not depend on heap layout.
+    unsigned int orderId;
 };
 
 struct AVOID_EXPORT HyperedgeTreeEdge
@@ -110,7 +115,7 @@ struct AVOID_EXPORT HyperedgeTreeEdge
             JunctionSet &treeRoots);
     void writeEdgesToConns(HyperedgeTreeNode *ignored, size_t pass);
     void addConns(HyperedgeTreeNode *ignored, Router *router,
-            ConnRefList& oldConns);
+            ConnRefList& oldConns, const VertexConnEndMap& terminalConnEnds);
     void updateConnEnds(HyperedgeTreeNode *ignored, bool forward,
             ConnRefList& changedConns);
     void disconnectEdge(void);

@@ -22,11 +22,14 @@
  * Author(s):  Michael Wybrow
 */
 
+// Modified by Giulio Cocconi, for use in the SILICON Project, 2026
 
 #include <algorithm>
-#include <cmath>
 #include <cfloat>
 #include <clocale>
+#include <cmath>
+#include <cstdlib>
+#include <map>
 
 #include "libavoid/shape.h"
 #include "libavoid/router.h"
@@ -109,6 +112,47 @@ Router::~Router()
 {
     m_currently_calling_destructors = true;
 
+    // Clean up objects from pending actions that were never processed
+    // (i.e., processTransaction() was never called after adding them).
+    // These objects were never made active and would not be reached by
+    // the normal cleanup loops below.
+    // We collect them first and clear the action list before deleting,
+    // since destructors may call removeObjectFromQueuedActions.
+    std::list<Obstacle *> pendingObstacles;
+    std::list<ConnRef *> pendingConns;
+    for (ActionInfoList::iterator it = actionList.begin();
+            it != actionList.end(); ++it)
+    {
+        if (it->type == ShapeAdd || it->type == JunctionAdd)
+        {
+            pendingObstacles.push_back(it->obstacle());
+        }
+        else if (it->type == ConnChange)
+        {
+            ConnRef *connector = it->conn();
+            if (!connector->m_active)
+            {
+                pendingConns.push_back(connector);
+            }
+        }
+        else if (it->type == ConnRemove)
+        {
+            // Deleted connectors not yet freed by a transaction.
+            pendingConns.push_back(it->conn());
+        }
+    }
+    actionList.clear();
+    for (std::list<ConnRef *>::iterator it = pendingConns.begin();
+            it != pendingConns.end(); ++it)
+    {
+        delete *it;
+    }
+    for (std::list<Obstacle *>::iterator it = pendingObstacles.begin();
+            it != pendingObstacles.end(); ++it)
+    {
+        delete *it;
+    }
+
     // Delete remaining connectors.
     ConnRefList::iterator conn = connRefs.begin();
     while (conn != connRefs.end())
@@ -116,6 +160,14 @@ Router::~Router()
         db_printf("Deleting connector %u in ~Router()\n", (*conn)->id());
         delete *conn;
         conn = connRefs.begin();
+    }
+
+    // Delete remaining clusters.
+    while (!clusterRefs.empty())
+    {
+        ClusterRef *cluster = clusterRefs.front();
+        cluster->makeInactive();
+        delete cluster;
     }
 
     // Remove remaining obstacles (shapes and junctions).
@@ -281,6 +333,10 @@ void Router::addShape(ShapeRef *shape)
 
 void Router::deleteShape(ShapeRef *shape)
 {
+    // The router frees the shape in the next processTransaction(), before
+    // hyperedge rerouting would read it.
+    m_hyperedge_rerouter.objectDeleted(shape);
+
     // There shouldn't be add events events for the same shape already 
     // in the action list.
     // XXX: Possibly we could handle this by ordering them intelligently.
@@ -312,9 +368,49 @@ void Router::deleteShape(ShapeRef *shape)
 
 void Router::deleteConnector(ConnRef *connector)
 {
-    m_currently_calling_destructors = true;
-    delete connector;
-    m_currently_calling_destructors = false;
+    ActionInfo remInfo(ConnRemove, connector);
+    if (find(actionList.begin(), actionList.end(), remInfo) !=
+            actionList.end())
+    {
+        // Already deleted and waiting to be freed.
+        return;
+    }
+
+    std::pair<ConnEnd, ConnEnd> connector_connends =  connector->endpointConnEnds();
+    int deleted_connector_src_shape_id = -1;
+    if (connector_connends.first.shape()) {
+        deleted_connector_src_shape_id = connector_connends.first.shape()->id();
+    }
+
+    int deleted_connector_dst_shape_id = -1;
+    if (connector_connends.second.shape()) {
+        deleted_connector_dst_shape_id = connector_connends.second.shape()->id();
+    }
+
+    // Remove the connector from the scene now, but free it only at the start
+    // of the next transaction, so that the lists of objects deleted by
+    // hyperedge improvement and rerouting stay valid until then.
+    connector->detachFromRouter();
+    actionList.push_back(remInfo);
+
+    // deleting connector can have impact on all existing edges, that are
+    // near the deleted one. To avoid recalculating all edges, mark only those as changed,
+    // that are either from the same shape or to the same, they can have the most noticeable problems
+    // after deleting of connector.
+    ConnRefList::const_iterator fin = connRefs.end();
+    for (ConnRefList::const_iterator i = connRefs.begin(); i != fin; ++i)
+    {
+        std::pair<ConnEnd, ConnEnd> i_connends = (*i)->endpointConnEnds();
+        if (i_connends.first.shape()
+            && (i_connends.first.shape()->id() == deleted_connector_src_shape_id || i_connends.first.shape()->id() == deleted_connector_dst_shape_id)) {
+            modifyConnector((*i));
+        }
+
+        if (i_connends.second.shape()
+            && (i_connends.second.shape()->id() == deleted_connector_src_shape_id || i_connends.second.shape()->id() == deleted_connector_dst_shape_id)) {
+            modifyConnector((*i));
+        }
+    }
 }
 
 void Router::moveShape(ShapeRef *shape, const double xDiff, const double yDiff)
@@ -616,7 +712,6 @@ void Router::processActions(void)
             {
                 obstacle->computeVisibilityNaive();
             }
-            obstacle->updatePinPolyLineVisibility();
         }
     }
 
@@ -634,12 +729,59 @@ void Router::processActions(void)
             actInf.conn()->updateEndPoint(conn->first, conn->second);
         }
     }
+
+    // Polyline pin visibility depends on the connector endpoint vertices, so
+    // it has to be refreshed after the connector endpoints above have moved
+    // (for example, a connector end that is re-routed from a shape pin now
+    // starts at the shape centre again, see issue #89/#101).
+    if (m_allows_polyline_routing)
+    {
+        for (curr = actionList.begin(); curr != finish; ++curr)
+        {
+            ActionInfo& actInf = *curr;
+            if ((actInf.type == ShapeAdd) || (actInf.type == ShapeMove) ||
+                    (actInf.type == JunctionAdd) ||
+                    (actInf.type == JunctionMove))
+            {
+                actInf.obstacle()->updatePinPolyLineVisibility();
+            }
+        }
+    }
     // Clear the actionList.
     actionList.clear();
 }
 
 bool Router::processTransaction(void)
 {
+    // Free the connectors deleted since the last transaction.  They were
+    // removed from the scene when they were deleted.
+    ConnRefList deletedConns;
+    for (ActionInfoList::iterator curr = actionList.begin();
+            curr != actionList.end(); )
+    {
+        if (curr->type == ConnRemove)
+        {
+            deletedConns.push_back(curr->conn());
+            curr = actionList.erase(curr);
+        }
+        else
+        {
+            ++curr;
+        }
+    }
+    m_currently_calling_destructors = true;
+    for (ConnRefList::iterator curr = deletedConns.begin();
+            curr != deletedConns.end(); ++curr)
+    {
+        delete *curr;
+    }
+    m_currently_calling_destructors = false;
+
+    // The lists of objects created and deleted by hyperedge improvement
+    // and rerouting describe the last transaction only.
+    m_hyperedge_improver.clear();
+    m_hyperedge_rerouter.clearNewAndDeletedObjectLists();
+
     // If SimpleRouting, then don't update here.
     if ((actionList.empty() && (m_hyperedge_rerouter.count() == 0) &&
          (m_settings_changes == false)) || SimpleRouting)
@@ -685,6 +827,9 @@ void Router::addJunction(JunctionRef *junction)
 
 void Router::deleteJunction(JunctionRef *junction)
 {
+    // As in deleteShape().
+    m_hyperedge_rerouter.objectDeleted(junction);
+
     // There shouldn't be add events events for the same junction already 
     // in the action list.
     // XXX: Possibly we could handle this by ordering them intelligently.
@@ -796,6 +941,10 @@ void Router::deleteCluster(ClusterRef *cluster)
     unsigned int pid = cluster->id();
     
     adjustClustersWithDel(pid);
+
+    m_currently_calling_destructors = true;
+    delete cluster;
+    m_currently_calling_destructors = false;
 }
 
 
@@ -956,6 +1105,8 @@ void Router::rerouteAndCallbackConnectors(void)
                 numOfReroutedConns, totalConns);
         ++numOfReroutedConns;
 
+        if (m_abort_transaction)
+            break;
         ConnRef *connector = *i;
         if (hyperedgeConns.find(connector) != hyperedgeConns.end())
         {
@@ -980,11 +1131,37 @@ void Router::rerouteAndCallbackConnectors(void)
     }
 
 
+    auto abandonCancelledTransaction = [&](bool reportCompletion) {
+        // No callbacks may publish a transaction containing unfinished routes.
+        for (ConnRef *connector : connRefs)
+        {
+            if (connector->hasFixedRoute())
+                continue;
+            connector->freeRoutes();
+            connector->m_has_valid_route = false;
+            connector->m_needs_reroute_flag = true;
+        }
+        // Allow processTransaction() to retry even without new scene edits.
+        m_settings_changes = true;
+        if (reportCompletion)
+            performContinuationCheck(TransactionPhaseCompleted, 1, 1);
+    };
+    if (m_abort_transaction)
+    {
+        abandonCancelledTransaction(true);
+        return;
+    }
+
     // Perform any complete hyperedge rerouting that has been requested.
     m_hyperedge_rerouter.performRerouting();
 
     // Find and reroute crossing connectors if crossing penalties are set.
     improveCrossings();
+    if (m_abort_transaction)
+    {
+        abandonCancelledTransaction(true);
+        return;
+    }
 
     bool withMinorImprovements = routingOption(
             improveHyperedgeRoutesMovingJunctions);
@@ -992,12 +1169,17 @@ void Router::rerouteAndCallbackConnectors(void)
             improveHyperedgeRoutesMovingAddingAndDeletingJunctions);
     if (withMinorImprovements || withMajorImprovements)
     {
-        m_hyperedge_improver.clear();
         m_hyperedge_improver.execute(withMajorImprovements);
     }
 
     // Perform centring and nudging for orthogonal routes.
     improveOrthogonalRoutes(this);
+
+    if (m_abort_transaction)
+    {
+        abandonCancelledTransaction(true);
+        return;
+    }
 
     // Find a list of all the deleted connectors in hyperedges.
     HyperedgeNewAndDeletedObjectLists changedHyperedgeObjs = 
@@ -1008,6 +1190,14 @@ void Router::rerouteAndCallbackConnectors(void)
         changedHyperedgeObjs = 
                 m_hyperedge_rerouter.newAndDeletedObjectLists(index);
         deletedConns.merge(changedHyperedgeObjs.deletedConnectorList);
+    }
+
+    // Completion can still be declined. Check it before callbacks publish routes.
+    performContinuationCheck(TransactionPhaseCompleted, 1, 1);
+    if (m_abort_transaction)
+    {
+        abandonCancelledTransaction(false);
+        return;
     }
 
     // Alert connectors that they need redrawing.
@@ -1029,8 +1219,6 @@ void Router::rerouteAndCallbackConnectors(void)
         conn->performCallback();
     }
 
-    // Progress reporting.
-    performContinuationCheck(TransactionPhaseCompleted, 1, 1);
 }
 
 // Type holding a cost estimate and ConnRef.
@@ -1075,8 +1263,19 @@ static double cheapEstimatedCost(ConnRef *lineRef)
     return length - (route.size() + 1);
 }
 
+// Orders connectors by their id rather than their address, so that crossing
+// removal visits them in the same order whatever the heap layout.
+class CmpConnRefPtrById
+{
+    public:
+        bool operator() (const ConnRef *u, const ConnRef *v) const
+        {
+            return u->id() < v->id();
+        }
+};
+
 // A map of connectors to the set of connectors that cross them.
-typedef std::map<ConnRef *, std::set<ConnRef *> > CrossingConnectorsMap;
+typedef std::map<ConnRef *, std::set<ConnRef *, CmpConnRefPtrById>, CmpConnRefPtrById> CrossingConnectorsMap;
 
 // A list of connector crossing maps that don't interact with each other.
 typedef std::list<CrossingConnectorsMap> CrossingConnectorsMapList;
@@ -1244,6 +1443,14 @@ class CrossingConnectorsInfo
                     continue;
                 }
 
+                if (it->first->hasFixedRoute())
+                {
+                    // A fixed route is a constraint for the others, never a
+                    // candidate for rerouting: its crossings cannot be removed
+                    // by moving it, only by moving the other connector.
+                    continue;
+                }
+
                 // It has crossings.  Determine if it has the most crossings
                 // of the connectors we've seen, or if it is tied but has
                 // a greater estimated cost.  If so, it is our new candidate.
@@ -1267,9 +1474,9 @@ class CrossingConnectorsInfo
 
             // Remove the candidate from the group.  To do this we find the
             // set of all connectors it crosses.
-            std::set<ConnRef *>& connSet = pairsSet[candidateConnector];
+            std::set<ConnRef *, CmpConnRefPtrById>& connSet = pairsSet[candidateConnector];
             // For each of these
-            for (std::set<ConnRef *>::const_iterator it = connSet.begin();
+            for (std::set<ConnRef *, CmpConnRefPtrById>::const_iterator it = connSet.begin();
                     it != connSet.end(); ++it)
             {
                 // we remove the candidate from their crossing lists
@@ -1363,8 +1570,8 @@ void Router::performContinuationCheck(unsigned int phaseNumber,
              (CLOCKS_PER_SEC / (double) 1000));
 
     bool shouldContinue = shouldContinueTransactionWithProgress(elapsedMsec, 
-            phaseNumber, TransactionPhaseCompleted, 
-            stepNumber / (double)totalSteps);
+            phaseNumber, TransactionPhaseCompleted,
+            totalSteps ? stepNumber / (double)totalSteps : 0.0);
     if (shouldContinue == false)
     {
         // Host program has asked us not to continue the transaction.
@@ -1512,6 +1719,17 @@ void Router::improveCrossings(void)
                     connIt != orderedConnList.end(); ++connIt)
             {
                 ConnRef *conn = connIt->second;
+
+                // A fixed route is the user's routing, not something this pass
+                // may replace.  The main routing loop skips such connectors,
+                // and doing the same here keeps their route intact while the
+                // other connectors in the crossing group are still rerouted
+                // around them.
+                if (conn->hasFixedRoute())
+                {
+                    continue;
+                }
+
                 if (pass == 0)
                 {
                     ++numOfConnsToReroute;
