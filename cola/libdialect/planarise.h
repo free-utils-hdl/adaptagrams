@@ -25,6 +25,7 @@
 #ifndef DIALECT_PLANARISE_H
 #define DIALECT_PLANARISE_H
 
+#include <cstdint>
 #include <vector>
 #include <utility>
 
@@ -95,6 +96,10 @@ struct Event {
     double varCoord;
     EventType type;
     Event *companion;
+    //! Creation-order id used to order open horizontal events deterministically
+    //! in OrthoPlanariser::computeCrossings(), independently of heap addresses
+    //! (Aksem #105).
+    std::uint64_t creationId;
     double x(void);
     double y(void);
 };

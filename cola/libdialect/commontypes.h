@@ -27,6 +27,7 @@
 
 #include <memory>
 #include <map>
+#include <set>
 #include <utility>
 #include <vector>
 #include <functional>
@@ -94,6 +95,28 @@ typedef std::vector<Quad_SP> Quads;
 typedef std::vector<Side_SP> Sides;
 typedef std::vector<Tree_SP> Trees;
 typedef std::vector<TreePlacement_SP> TreePlacements;
+
+// Compare shared pointers by the object's deterministic creation id, never by
+// the address the allocator happened to give it (Aksem #105).  The address
+// remains only as a final fallback so that distinct objects can never compare
+// equal, which would make a std::set silently merge them.
+template <typename T>
+struct CreationOrderLess
+{
+    bool operator()(const std::shared_ptr<T> &a,
+                    const std::shared_ptr<T> &b) const
+    {
+        if (a == b) return false;
+        if (!a) return true;
+        if (!b) return false;
+        if (a->id() != b->id()) return a->id() < b->id();
+        return std::less<const T *>()(a.get(), b.get());
+    }
+};
+typedef std::set<TreePlacement_SP,
+        CreationOrderLess<TreePlacement> > TreePlacementSet;
+typedef std::set<Face_SP, CreationOrderLess<Face> > FacePtrSet;
+typedef std::set<Side_SP, CreationOrderLess<Side> > SidePtrSet;
 
 // Organisation by IDs
 typedef unsigned id_type;

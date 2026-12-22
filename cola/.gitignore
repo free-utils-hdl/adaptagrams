@@ -59,6 +59,7 @@ diff
 !*/tests/disabled-tests.txt
 !*/tests/oldroutechecks.h
 !*/tests/oldroutesbaseline.h
+!*/tests/holaHeapDeterminism.cmake
 !*/tests/new/
 !*/tests/new/**
 !*/tests/scenes/

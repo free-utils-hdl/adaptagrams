@@ -107,7 +107,7 @@ int main(void) {
         {4,  {CompassDir::NE, CompassDir::EAST, CompassDir::SE, CompassDir::SW, CompassDir::NW}},
         {11, {CompassDir::NE, CompassDir::SE, CompassDir::SW, CompassDir::NW}}
     };
-    std::map<id_type, vector<std::set<Side_SP>>> answersPerCrossing{
+    std::map<id_type, vector<SidePtrSet>> answersPerCrossing{
         {4, {
                 {sides[31]}, {sides[31]}, {sides[31]}, {sides[24], sides[25]}, {sides[37], sides[38]}
             }
@@ -123,11 +123,11 @@ int main(void) {
         Nexus_SP nexus = nexusLookup.at(id);
         //cout << nexus->toString();
         vector<CompassDir> direcs = direcsPerCrossing.at(id);
-        vector<std::set<Side_SP>> answers = answersPerCrossing.at(id);
+        vector<SidePtrSet> answers = answersPerCrossing.at(id);
         for (size_t i = 0; i < direcs.size(); ++i) {
             CompassDir d = direcs.at(i);
-            std::set<Side_SP> answer = answers.at(i);
-            std::set<Side_SP> sides = nexus->getNeighboursOfADirection(d);
+            SidePtrSet answer = answers.at(i);
+            SidePtrSet sides = nexus->getNeighboursOfADirection(d);
             COLA_ASSERT(sides == answer);
             cout << "Neighbours of " << Compass::dirToString(d) << ":" << endl;
             for (Side_SP S : sides) cout << "    " << S->toString() << endl;

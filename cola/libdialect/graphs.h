@@ -415,6 +415,15 @@ public:
     //!                     A "chain" is a consecutive sequence of "links" whose endpoints are distinct.
     //! @param[out] cycles  Vector of deques of Nodes, where each identified "cycle" will be recorded.
     //!                     A "cycles" is a consecutive sequence of "links" that forms a closed loop.
+    //!
+    //! Ordering contract (Aksem #105): links are considered in ascending Node id
+    //! order, and the two Edges incident to a link are explored in ascending Edge
+    //! id order, never in pointer/address order.  Consequently components are
+    //! emitted in ascending order of their smallest-id link (separately within
+    //! `chains` and within `cycles`).  A cycle deque starts at its smallest-id
+    //! link and proceeds along the smaller-id incident Edge first.  A chain
+    //! deque runs from the anchor reached through the larger-id incident Edge
+    //! at the starting link, through that starting link, to the other anchor.
     void getChainsAndCycles(std::vector<std::deque<Node_SP>> &chains, std::vector<std::deque<Node_SP>> &cycles);
 
     //! @brief  Write TGLF to represent this Graph.

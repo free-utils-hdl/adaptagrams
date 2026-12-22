@@ -23,6 +23,9 @@
 */
 
 #include <math.h>
+#include <atomic>
+#include <cstdint>
+#include <functional>
 #include <utility>
 #include <memory>
 #include <vector>
@@ -100,11 +103,18 @@ void EdgeSegment::addSep(SepMatrix &m) const {
     m.addSep(openingNode->id(), closingNode->id(), GapType::CENTRE, d, SepType::INEQ, upperBound - lowerBound);
 }
 
+static std::uint64_t nextEventCreationId(void)
+{
+    static std::atomic<std::uint64_t> counter{0};
+    return counter.fetch_add(1, std::memory_order_relaxed) + 1;
+}
+
 Event::Event(EdgeSegment *seg, Node_SP endpt, EventType type)
     : seg(seg),
       endpt(endpt),
       type(type),
-      companion(nullptr)
+      companion(nullptr),
+      creationId(nextEventCreationId())
 {
     Point c = endpt->getCentre();
     constCoord = seg->orientation == vpsc::HORIZONTAL ? c.y : c.x;
@@ -116,7 +126,8 @@ Event::Event(double varCoord, Node_SP node, EventType type)
       endpt(node),
       varCoord(varCoord),
       type(type),
-      companion(nullptr) {}
+      companion(nullptr),
+      creationId(nextEventCreationId()) {}
 
 double Event::x(void) {
     return endpt->getCentre().x;
@@ -311,8 +322,24 @@ Nodes OrthoPlanariser::computeCrossings(void) {
     // Experimentally determined partition tolerance:
     const double tol = 0.8;
     vector<Events> xparts = partition<Event*>(evts, [](Event *e)->double{return e->x();}, tol);
-    // Set of Events representing open horizontal segments:
-    std::set<Event*> openH;
+    // Set of Events representing open horizontal segments.  Order by stable
+    // creation id, not by pointer address (Aksem #105); creation order of the
+    // segments themselves is deterministic once the graph/face order is.
+    struct EventCreationOrder
+    {
+        bool operator()(Event *a, Event *b) const
+        {
+            if (a == b) return false;
+            if (!a) return true;
+            if (!b) return false;
+            if (a->creationId != b->creationId)
+            {
+                return a->creationId < b->creationId;
+            }
+            return std::less<const Event *>()(a, b);
+        }
+    };
+    std::set<Event*, EventCreationOrder> openH;
     // Iterate over the x-parts.
     for (Events part : xparts) {
         // Event pointer representing open vertical segment:

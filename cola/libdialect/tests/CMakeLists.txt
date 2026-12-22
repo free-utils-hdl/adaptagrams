@@ -136,6 +136,34 @@ add_dialect_test(NAME vpsc01 SOURCES vpsc01.cpp)
 add_dialect_test(NAME holaNodeEdges SOURCES holaNodeEdges.cpp)
 add_dialect_test(NAME holaComponents SOURCES holaComponents.cpp)
 
+# Heap-layout determinism test for Aksem #105: build the executable and drive
+# it twice with ARENA=asc and ARENA=desc, comparing the output in a CMake
+# script so the comparison works on Windows, Linux and macOS alike.
+add_executable(holaHeapDeterminism holaHeapDeterminism.cpp)
+target_include_directories(holaHeapDeterminism
+    PUBLIC
+    ${CMAKE_SOURCE_DIR}
+    ${CMAKE_CURRENT_SOURCE_DIR}
+)
+target_link_libraries(holaHeapDeterminism
+    PUBLIC
+    dialect
+    vpsc
+    cola
+    avoid
+)
+add_test(NAME holaHeapDeterminism
+    COMMAND ${CMAKE_COMMAND}
+        -DTEST_EXE=$<TARGET_FILE:holaHeapDeterminism>
+        -DWORK_DIR=${CMAKE_CURRENT_BINARY_DIR}
+        -P ${CMAKE_CURRENT_SOURCE_DIR}/holaHeapDeterminism.cmake
+)
+adaptagrams_set_test_environment(holaHeapDeterminism)
+if(ADAPTAGRAMS_SANITIZE)
+    set_tests_properties(holaHeapDeterminism PROPERTIES
+        ENVIRONMENT "ASAN_OPTIONS=detect_leaks=0")
+endif()
+
 # These take a few minutes each and are disabled in the automake build as well.
 if(BUILD_SLOW_TESTS)
     add_dialect_test(NAME holasbgn01 SOURCES holasbgn01.cpp)

@@ -44,8 +44,11 @@ using std::vector;
 
 using Avoid::Point;
 
+id_type Side::nextID = 0;
+
 Side::Side(Nodes nodeSeq, CardinalDir direc)
-    : m_nodeSeq(nodeSeq),
+    : m_ID(nextID++),
+      m_nodeSeq(nodeSeq),
       m_forward(direc),
       m_inward(Compass::cardRotateCw90(direc)),
       m_vardim(Compass::varDim.at(direc)),
