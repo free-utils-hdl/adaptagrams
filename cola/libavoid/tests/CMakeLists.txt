@@ -192,6 +192,7 @@ set(NEW_TEST_CASES
     rubberBandEdits
     rubberBandRouting
     searchState
+    shapePolygon
     splitAtSegment
     threads
     transactionsOff

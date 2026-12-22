@@ -145,6 +145,7 @@ const unsigned short VertID::PROP_OrthShapeEdge  = 2;
 const unsigned short VertID::PROP_ConnectionPin  = 4;
 const unsigned short VertID::PROP_ConnCheckpoint = 8;
 const unsigned short VertID::PROP_DummyPinHelper = 16;
+const unsigned short VertID::PROP_ClusterVertex = 32;
 
 
 ostream& operator<<(ostream& os, const VertID& vID)
@@ -463,6 +464,11 @@ bool directVis(VertInf *src, VertInf *dst)
     for (VertInf *k = router->vertices.shapesBegin(); k != endVert;
             k = k->lstNext)
     {
+        if (k->id.isClusterVertex())
+        {
+            // Cluster corners do not occlude visibility (Aksem #110).
+            continue;
+        }
         if ((ss.find(k->id.objID) == ss.end()))
         {
             if (segmentIntersect(p, q, k->point, k->shNext->point))

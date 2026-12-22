@@ -576,10 +576,14 @@ class AVOID_EXPORT Router {
 
         //! @brief Move or resize an existing shape within the router scene.
         //!
-        //! A new polygon for the shape can be given to effectively move or 
-        //! resize the shape with the scene.  Connectors that intersect the 
+        //! A new polygon for the shape can be given to effectively move or
+        //! resize the shape with the scene.  Connectors that intersect the
         //! new shape polygon, or that could have a better (usually shorter)
         //! path after the change, will be marked as needing to be rerouted.
+        //! The new polygon follows the same rules as the ShapeRef constructor:
+        //! consecutive duplicate points are ignored for routing, and either
+        //! winding order is accepted for a buffered polyline route
+        //! (Aksem #109).
         //!
         //! If the router is using transactions, then this action will occur
         //! the next time Router::processTransaction() is called.  See

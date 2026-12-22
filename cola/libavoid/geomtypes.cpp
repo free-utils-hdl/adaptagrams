@@ -304,33 +304,80 @@ Polygon PolygonInterface::offsetPolygon(double offset) const
 {
     Polygon newPoly;
     newPoly._id = id();
-    if (offset == 0)
+
+    // Ignore consecutive duplicate points (including a repeated first point
+    // at the end of the polygon), since they have no direction and would
+    // otherwise produce a zero-length edge with a zero normal (Aksem #109).
+    std::vector<Point> points;
+    for (size_t i = 0; i < size(); ++i)
     {
-        for (size_t i = 0; i < size(); ++i)
+        const Point& p = at(i);
+        if (points.empty() || (points.back() != p))
         {
-            newPoly.ps.push_back(at(i));
+            points.push_back(p);
+        }
+    }
+    while ((points.size() > 1) && (points.front() == points.back()))
+    {
+        points.pop_back();
+    }
+
+    if (points.size() < 3)
+    {
+        for (size_t i = 0; i < points.size(); ++i)
+        {
+            newPoly.ps.push_back(points[i]);
         }
         return newPoly;
     }
 
-    size_t numOfEdges = size();
+    // Normalise the winding order to Rectangle's (positive signed area).
+    // The polyline visibility sweep expects that orientation for its corner
+    // cones, and it makes a positive buffer expand outwards whichever order
+    // the caller supplied (Aksem #109).
+    double signedArea = 0.0;
+    for (size_t i = 0; i < points.size(); ++i)
+    {
+        const Point& p = points[i];
+        const Point& q = points[(i + 1) % points.size()];
+        signedArea += (p.x * q.y) - (q.x * p.y);
+    }
+    if (signedArea < 0.0)
+    {
+        std::reverse(points.begin(), points.end());
+    }
+
+    if (offset == 0)
+    {
+        for (size_t i = 0; i < points.size(); ++i)
+        {
+            newPoly.ps.push_back(points[i]);
+        }
+        return newPoly;
+    }
+
+    const double effectiveOffset = offset;
+    size_t numOfEdges = points.size();
     std::vector<Vector> normals(numOfEdges);
     for (size_t i = 0; i < numOfEdges; ++i)
     {
-        normals[i] = unitNormalForEdge(at(i), at((i + 1) % numOfEdges));
+        normals[i] = unitNormalForEdge(points[i],
+                points[(i + 1) % numOfEdges]);
     }
 
     size_t j = numOfEdges - 1;
     for (size_t i = 0; i < numOfEdges; ++i)
     {
-        double R = 1 + ((normals[i].x * normals[j].x) + 
+        const Point& at_i = points[i];
+        double R = 1 + ((normals[i].x * normals[j].x) +
                 (normals[i].y * normals[j].y));
-        if (((normals[j].x * normals[i].y) - (normals[i].x * normals[j].y)) *
-                offset >= 0)
+        // Intersect the two offset edges (miter).  This also gives the
+        // correct outward offset at a concave corner of a simple polygon.
+        if (R > 1e-12)
         {
-            double q = offset / R;
-            Point pt = Point(at(i).x + (normals[j].x + normals[i].x) * q,
-                    at(i).y + (normals[j].y + normals[i].y) * q);
+            double q = effectiveOffset / R;
+            Point pt = Point(at_i.x + (normals[j].x + normals[i].x) * q,
+                    at_i.y + (normals[j].y + normals[i].y) * q);
 
             pt.id = id();
             pt.vn = newPoly.size();
@@ -338,23 +385,13 @@ Polygon PolygonInterface::offsetPolygon(double offset) const
         }
         else
         {
-            Point pt1 = Point(at(i).x + normals[j].x * offset, 
-                    at(i).y + normals[j].y * offset);
-            Point pt2 = at(i);
-            Point pt3 = Point(at(i).x + normals[i].x * offset,
-                    at(i).y + normals[i].y * offset);
-
-            pt1.id = id();
-            pt1.vn = newPoly.size();
-            newPoly.ps.push_back(pt1);
-
-            pt2.id = id();
-            pt2.vn = newPoly.size();
-            newPoly.ps.push_back(pt2);
-
-            pt3.id = id();
-            pt3.vn = newPoly.size();
-            newPoly.ps.push_back(pt3);
+            // Degenerate corner (adjacent normals oppose): shift along one
+            // normal rather than dividing by nearly zero.
+            Point pt = Point(at_i.x + normals[i].x * effectiveOffset,
+                    at_i.y + normals[i].y * effectiveOffset);
+            pt.id = id();
+            pt.vn = newPoly.size();
+            newPoly.ps.push_back(pt);
         }
         j = i;
     }

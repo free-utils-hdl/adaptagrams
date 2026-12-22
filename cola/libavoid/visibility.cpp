@@ -118,8 +118,8 @@ void vertexVisibility(VertInf *point, VertInf *partner, bool knownNew,
     Router *router = point->_router;
     const VertID& pID = point->id;
 
-    // Make sure we're only doing ptVis for endpoints.
-    COLA_ASSERT(pID.isConnPt());
+    // Make sure we're only doing ptVis for endpoints or cluster vertices.
+    COLA_ASSERT(pID.isConnPt() || pID.isClusterVertex());
 
     if ( !(router->InvisibilityGrph) )
     {
@@ -520,6 +520,14 @@ static void vertexSweep(VertInf *vert)
 
         COLA_ASSERT(centerInf != k);
 
+        if (k->id.isClusterVertex())
+        {
+            // Cluster corners are routing waypoints, not obstacles: their
+            // boundary does not block visibility (cluster crossing is a
+            // penalty, Aksem #110).
+            continue;
+        }
+
         VertInf *kPrev = k->shPrev;
         VertInf *kNext = k->shNext;
         if (kPrev && (kPrev != centerInf) && 
@@ -588,13 +596,13 @@ static void vertexSweep(VertInf *vert)
         bool currVisible = sweepVisible(e, *t, onBorderIDs, &blocker);
 
         bool cone1 = true, cone2 = true;
-        if (!(centerID.isConnPt()))
+        if (!(centerID.isConnPt()) && !centerID.isClusterVertex())
         {
             cone1 = inValidRegion(router->IgnoreRegions,
                     centerInf->shPrev->point, centerPoint,
                     centerInf->shNext->point, currInf->point);
         }
-        if (!(currInf->id.isConnPt()))
+        if (!(currInf->id.isConnPt()) && !currInf->id.isClusterVertex())
         {
             cone2 = inValidRegion(router->IgnoreRegions,
                     currInf->shPrev->point, currInf->point,
@@ -632,7 +640,7 @@ static void vertexSweep(VertInf *vert)
             edge = nullptr;
         }
 
-        if (!(currID.isConnPt()))
+        if (!(currID.isConnPt()) && !currID.isClusterVertex())
         {
             // This is a shape edge
 

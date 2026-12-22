@@ -464,9 +464,13 @@ static double cost(ConnRef *lineRef, const double dist, VertInf *inf2,
         }
     }
 
-    const double cluster_crossing_penalty = 
+    const double cluster_crossing_penalty =
             router->routingParameter(clusterCrossingPenalty);
-    // XXX: Clustered routing doesn't yet work with orthogonal connectors.
+    // Orthogonal connectors use the cluster's rectangular boundary.  Cluster
+    // corners are not added to the orthogonal visibility graph, so the
+    // penalty can only steer an orthogonal route where that graph already
+    // has lines around the cluster (e.g. shape corners or checkpoint room);
+    // polyline cluster corners are added as vertices (Aksem #110).
     if (router->ClusteredRouting && !router->clusterRefs.empty() &&
             (cluster_crossing_penalty > 0))
     {
@@ -487,9 +491,9 @@ static double cost(ConnRef *lineRef, const double dist, VertInf *inf2,
             COLA_ASSERT(cBoundary.ps[0] != cBoundary.ps[cBoundary.size() - 1]);
             for (size_t j = 0; j < cBoundary.size(); ++j)
             {
-                // Non-orthogonal cluster boundary points should correspond to 
-                // shape vertices and hence already be in the list of vertices.
-                COLA_ASSERT(isOrthogonal || 
+                // Non-orthogonal cluster boundary points are shape vertices
+                // or visibility vertices created for the cluster (#110).
+                COLA_ASSERT(isOrthogonal ||
                         router->vertices.getVertexByPos(cBoundary.at(j)));
             }
             
