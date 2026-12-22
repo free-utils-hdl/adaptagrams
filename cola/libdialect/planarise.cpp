@@ -23,6 +23,9 @@
 */
 
 #include <math.h>
+#include <atomic>
+#include <cstdint>
+#include <functional>
 #include <utility>
 #include <memory>
 #include <vector>
@@ -39,6 +42,9 @@
 #include "libdialect/constraints.h"
 
 using namespace dialect;
+
+// Tolerance used when ordering active events in computeCrossings().
+static const double ACTIVE_EVENT_TOLERANCE = 1.0;
 
 using std::pair;
 using std::vector;
@@ -100,11 +106,18 @@ void EdgeSegment::addSep(SepMatrix &m) const {
     m.addSep(openingNode->id(), closingNode->id(), GapType::CENTRE, d, SepType::INEQ, upperBound - lowerBound);
 }
 
+static std::uint64_t nextEventCreationId(void)
+{
+    static std::atomic<std::uint64_t> counter{0};
+    return counter.fetch_add(1, std::memory_order_relaxed) + 1;
+}
+
 Event::Event(EdgeSegment *seg, Node_SP endpt, EventType type)
     : seg(seg),
       endpt(endpt),
       type(type),
-      companion(nullptr)
+      companion(nullptr),
+      creationId(nextEventCreationId())
 {
     Point c = endpt->getCentre();
     constCoord = seg->orientation == vpsc::HORIZONTAL ? c.y : c.x;
@@ -116,7 +129,8 @@ Event::Event(double varCoord, Node_SP node, EventType type)
       endpt(node),
       varCoord(varCoord),
       type(type),
-      companion(nullptr) {}
+      companion(nullptr),
+      creationId(nextEventCreationId()) {}
 
 double Event::x(void) {
     return endpt->getCentre().x;
@@ -267,7 +281,7 @@ NodeGroups OrthoPlanariser::computeNodeGroups(EdgeSegments segs) {
 
 bool dialect::CompareActiveEvents(Event *a, Event *b) {
     // Experimentally determined tolerance:
-    const double TOLERANCE = 1.0;
+    const double TOLERANCE = ACTIVE_EVENT_TOLERANCE;
     double ya = a->y(),
            yb = b->y();
     // If the y-coord of the second Event is greater than that of the first Event
@@ -303,6 +317,15 @@ Nodes OrthoPlanariser::computeCrossings(void) {
     // Build all Events for all segments.
     Events evts;
     for (EdgeSegment *seg : m_edgeSegments) {
+        // A segment shorter than twice the event-ordering tolerance can have
+        // its own OPEN and CLOSE events reordered by the tolerance comparison,
+        // or (for a horizontal segment) fall into the same x-partition.  That
+        // can leave a stale active segment and produce spurious crossing
+        // nodes.  Such tiny segments cannot meaningfully cross another
+        // segment, so omit them from crossing detection.  Their edge and
+        // separation constraint are still added by removeEdgeCrossings().
+        if (seg->upperBound - seg->lowerBound <= 2.0 * ACTIVE_EVENT_TOLERANCE)
+            continue;
         pair<Event*, Event*> p = seg->getEvents();
         evts.push_back(p.first);
         evts.push_back(p.second);
@@ -311,8 +334,24 @@ Nodes OrthoPlanariser::computeCrossings(void) {
     // Experimentally determined partition tolerance:
     const double tol = 0.8;
     vector<Events> xparts = partition<Event*>(evts, [](Event *e)->double{return e->x();}, tol);
-    // Set of Events representing open horizontal segments:
-    std::set<Event*> openH;
+    // Set of Events representing open horizontal segments.  Order by stable
+    // creation id, not by pointer address (Aksem #105); creation order of the
+    // segments themselves is deterministic once the graph/face order is.
+    struct EventCreationOrder
+    {
+        bool operator()(Event *a, Event *b) const
+        {
+            if (a == b) return false;
+            if (!a) return true;
+            if (!b) return false;
+            if (a->creationId != b->creationId)
+            {
+                return a->creationId < b->creationId;
+            }
+            return std::less<const Event *>()(a, b);
+        }
+    };
+    std::set<Event*, EventCreationOrder> openH;
     // Iterate over the x-parts.
     for (Events part : xparts) {
         // Event pointer representing open vertical segment:

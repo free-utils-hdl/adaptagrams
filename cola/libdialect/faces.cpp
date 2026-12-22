@@ -220,7 +220,7 @@ TreePlacements FaceSet::listAllPossibleTreePlacements(Tree_SP tree) {
     // the tree is supposed to reattach.
     Node_SP coreRoot = m_graph->getNode(tree->getRootNodeID());
     // Now get the vector of possible Faces, i.e. those Faces that contain this Node.
-    std::set<Face_SP> possibleFaces = m_facesByMemberNodeId.at(coreRoot->id());
+    FacePtrSet possibleFaces = m_facesByMemberNodeId.at(coreRoot->id());
     // We can then ask each Face to generate all possible placements into it, and compile
     // the results.
     TreePlacements tps;
@@ -449,7 +449,7 @@ Sides Face::getRelevantSidesForPlacement(TreePlacement_SP tp) const {
     // Get the intended placement direction.
     CompassDir placementDir = tp->getPlacementDir();
     // Ask the Nexus for the set of relevant Sides.
-    std::set<Side_SP> relevantSideSet = nexus->getNeighboursOfADirection(placementDir);
+    SidePtrSet relevantSideSet = nexus->getNeighboursOfADirection(placementDir);
     // We return a vector instead of a set.
     Sides relevantSides(relevantSideSet.size());
     std::copy(relevantSideSet.begin(), relevantSideSet.end(), relevantSides.begin());
@@ -630,8 +630,8 @@ TreePlacements Face::getAllTreePlacements(void) const {
     return tps;
 }
 
-std::set<TreePlacement_SP> Face::getSetOfAllTreePlacements(void) const {
-    std::set<TreePlacement_SP> tps;
+TreePlacementSet Face::getSetOfAllTreePlacements(void) const {
+    TreePlacementSet tps;
     for (auto p : m_treePlacementsByNodeIds) {
         TreePlacement_SP tp = p.second;
         if (tp != nullptr) tps.insert(tp);

@@ -62,6 +62,11 @@ public:
     void symmetricLayout(CardinalDir growthDir, double nodeSep, double rankSep,
                          bool convexOrdering = true);
 
+    //! @brief  Compute the least distance between the centres of consecutive ranks at
+    //!         which no node of one rank can overlap a node of the next.
+    //! @param[in]  growthDir  The direction in which the tree will grow.
+    double minRankSep(CardinalDir growthDir) const;
+
     //! @brief  Flip the tree's layout over the axis running through the root node
     //!         and aligned with the growth direction.
     void flip(void);

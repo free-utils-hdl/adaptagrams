@@ -140,11 +140,18 @@ public:
     //! @note  The Edges of the Side are given the thickness value set for aligned edges in the underlying Graph.
     double halfWidthOppositeSegment(LineSegment &seg) const;
 
+    //! @brief  Access the deterministic creation-order ID of this Side.
+    //!         It orders sides in neighbour sets independently of heap layout.
+    id_type id(void) const { return m_ID; }
+
     //! @brief  Read-only access to the set of TreePlacements that have been attached to this Side.
-    const std::set<TreePlacement_SP> &getTreePlacements(void) const { return m_treePlacements; }
+    const TreePlacementSet &getTreePlacements(void) const { return m_treePlacements; }
 
 private:
 
+    //! For deterministic creation-order IDs (Aksem #105).
+    static id_type nextID;
+    const id_type m_ID;
     //! The Nodes belonging to this Side, in clockwise order w.r.t. the Face to which
     //! the Side belongs:
     Nodes m_nodeSeq;
@@ -157,7 +164,7 @@ private:
     //! The constant dimension:
     vpsc::Dim m_constdim;
     //! Set of TreePlacements that have been placed on this Side:
-    std::set<TreePlacement_SP> m_treePlacements;
+    TreePlacementSet m_treePlacements;
 
 };
 
@@ -195,7 +202,7 @@ public:
     //! @return  Set of Sides.
     //! @note  The size of the returned set will be either 0, 1, or 2, according to whether
     //!        the number of filled slots in this Nexus is 0, 1, or more, respectively.
-    std::set<Side_SP> getNeighboursOfADirection(CompassDir direc);
+    SidePtrSet getNeighboursOfADirection(CompassDir direc);
 
     //! @brief  Write a string representation.
     std::string toString(void) const;
@@ -291,7 +298,7 @@ private:
     Faces m_faces;
     Face_SP m_externalFace;
     //! Let each Node ID map to the vector of Faces to which it belongs.
-    std::map<id_type, std::set<Face_SP>> m_facesByMemberNodeId;
+    std::map<id_type, FacePtrSet> m_facesByMemberNodeId;
     //! We also want lookups for aligned sets of nodes, i.e. want to be able to look up
     //! for any given node, what is the set of all other nodes with which it is aligned
     //! in either dimension.
@@ -448,7 +455,7 @@ public:
 
     //! @brief  Get the set of all TreePlacements that have been added to this Face.
     //! @return  Set of TreePlacements.
-    std::set<TreePlacement_SP> getSetOfAllTreePlacements(void) const;
+    TreePlacementSet getSetOfAllTreePlacements(void) const;
 
     //! @brief  Get all TreePlacements that have been added to this Face.
     //! @param[out] tps  Vector of TreePlacements to which those belonging to this

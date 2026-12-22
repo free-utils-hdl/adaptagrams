@@ -23,6 +23,7 @@
 */
 
 #include <memory>
+#include <algorithm>
 #include <functional>
 #include <string>
 #include <iostream>
@@ -168,6 +169,15 @@ void dialect::doHOLA(Graph &G, const HolaOpts &holaOpts, Logger *logger) {
     // Pad nodes
     double nodePadding = holaOpts.nodePaddingScalar*IEL;
     G.padAllNodes(nodePadding, nodePadding);
+
+    // Widen the rank separation of a tree whose padded nodes would overlap. The
+    // nudging distance leaves the router a channel between ranks; without one it
+    // draws diagonal edges.
+    auto rankSepFor = [&](const Tree &t) -> double {
+        return std::max(holaOpts.treeLayoutScalar_rankSep*IEL,
+                        t.minRankSep(holaOpts.defaultTreeGrowthDir)
+                            + holaOpts.routingAbs_nudgingDistance);
+    };
     // We need to dismantle the graph, so we begin by making a copy and we work on that instead.
     // We allocate this copy on the heap, and manage it with a shared ptr, since many of our tools
     // require that.
@@ -192,7 +202,7 @@ void dialect::doHOLA(Graph &G, const HolaOpts &holaOpts, Logger *logger) {
         tree->symmetricLayout(
             holaOpts.defaultTreeGrowthDir,
             holaOpts.treeLayoutScalar_nodeSep*IEL,
-            holaOpts.treeLayoutScalar_rankSep*IEL,
+            rankSepFor(*tree),
             holaOpts.preferConvexTrees
         );
         // Route the edges.
@@ -333,7 +343,7 @@ void dialect::doHOLA(Graph &G, const HolaOpts &holaOpts, Logger *logger) {
         tree->symmetricLayout(
             holaOpts.defaultTreeGrowthDir,
             holaOpts.treeLayoutScalar_nodeSep*IEL,
-            holaOpts.treeLayoutScalar_rankSep*IEL,
+            rankSepFor(*tree),
             holaOpts.preferConvexTrees
         );
         log(*(tree->underlyingGraph()), string_format("%02d_%02d_symm_tree", ln, lns++));

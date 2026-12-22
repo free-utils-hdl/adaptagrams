@@ -148,6 +148,21 @@ Tree::Tree(Graph_SP G, Node_SP root)
     clearRankBounds();
 }
 
+double Tree::minRankSep(CardinalDir growthDir) const {
+    bool vertical = Compass::isVerticalCard(growthDir);
+    double prevExtent = 0, sep = 0;
+    for (const Nodes &rank : m_nodesByRank) {
+        double extent = 0;
+        for (const Node_SP &u : rank) {
+            dimensions dims = u->getDimensions();
+            extent = std::max(extent, vertical ? dims.second : dims.first);
+        }
+        sep = std::max(sep, (prevExtent + extent)/2.0);
+        prevExtent = extent;
+    }
+    return sep;
+}
+
 void Tree::symmetricLayout(CardinalDir growthDir, double nodeSep, double rankSep, bool convexOrdering) {
     m_growthDir = growthDir;
     // Initialise root position to zero.
@@ -303,7 +318,7 @@ void Tree::symmetricLayout(CardinalDir growthDir, double nodeSep, double rankSep
                 // Set up based on whether we're on the positive or the negative side.
                 size_t a = positiveNext ? 1 : 0,
                        b = positiveNext ? 0 : 1;
-                double rootPos = positiveNext ? std::numeric_limits<double>::min() : std::numeric_limits<double>::max(),
+                double rootPos = positiveNext ? std::numeric_limits<double>::lowest() : std::numeric_limits<double>::max(),
                        extreme = rootPos;
                 if (!positiveNext) t->flip();
                 // Consider the position where each rank would like the root to go.

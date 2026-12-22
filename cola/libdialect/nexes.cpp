@@ -59,8 +59,8 @@ void Nexus::addSide(Side_SP side) {
     if (m_node != side->firstNode()) writeSlot(rev, NexusPolarity::ENTER_FROM, side);
 }
 
-std::set<Side_SP> Nexus::getNeighboursOfADirection(CompassDir direc) {
-    std::set<Side_SP> nbrs;
+SidePtrSet Nexus::getNeighboursOfADirection(CompassDir direc) {
+    SidePtrSet nbrs;
     // If the Nexus is empty, so is the set of neighbours.
     if (m_isEmpty) return nbrs;
     // Otherwise, this Nexus holds at least one Side.

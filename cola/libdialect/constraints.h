@@ -428,7 +428,11 @@ struct SepCo {
     //! @param[in] gap  The desired gap between the centres of the Nodes
     //! @param[in] exact  Says whether the gap is exact or a minimum.
     SepCo(vpsc::Dim dim, Node_SP left, Node_SP right, double gap, bool exact=false)
-        : dim(dim), left(left), right(right), gap(gap), exact(exact) {}
+        : dim(dim), left(left), right(right), gap(gap), exact(exact), m_ID(nextID++) {}
+
+    //! @brief  Deterministic creation-order ID (Aksem #105).
+    id_type id(void) const { return m_ID; }
+    static id_type nextID;
 
     //! @brief  Allocate cola::CompoundConstraints to represent this SepCo.
     //! @param[in] cgr  A ColaGraphRep so that Node Id's can be mapped to Rectangle indices.
@@ -455,10 +459,11 @@ struct SepCo {
     Node_SP right;
     double gap;
     bool exact;
+    id_type m_ID;
 };
 
 typedef std::shared_ptr<SepCo> SepCo_SP;
-typedef std::set<SepCo_SP> SepCoSet;
+typedef std::set<SepCo_SP, CreationOrderLess<SepCo> > SepCoSet;
 typedef std::vector<SepCoSet> SepCoSets;
 
 //! A Projection represents a set of constraints (given by SepCos), together

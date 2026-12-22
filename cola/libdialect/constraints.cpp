@@ -47,6 +47,8 @@
 
 using namespace dialect;
 
+id_type SepCo::nextID = 0;
+
 using std::vector;
 using std::string;
 using std::swap;

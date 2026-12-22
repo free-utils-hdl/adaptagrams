@@ -160,6 +160,12 @@ bool CmpNodePos::operator() (const Node* u, const Node* v) const {
     if (v->pos < u->pos) {
         return false;
     }
+    // Break ties by the associated Variable's creation/order id rather than
+    // by Node address, so the scanline (and the order in which non-overlap
+    // constraints are generated) is independent of heap layout (Aksem #105).
+    if (u->v && v->v && u->v->id != v->v->id) {
+        return u->v->id < v->v->id;
+    }
     return u < v;
 }
 

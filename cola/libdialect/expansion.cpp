@@ -385,7 +385,7 @@ bool ContainedSegment::makeRoomForTreeNode(ProjSeq_SP ps0, bool doProject) {
     // As we work, we build the set of all TreePlacements attached to any Sides with which we set up any
     // constraints. This is in order to then remove these from consideration in Phase 2 below.
     // Otherwise conflicting constraints may accidentally be set up.
-    std::set<TreePlacement_SP> sideTps;
+    TreePlacementSet sideTps;
 
     // We can only work with obstacles that lie opposite the /local/ goal seg.
     Sides sides = tp->getFace().getAllSidesOppositeSegment(localGoalSeg, openInterval);
@@ -420,7 +420,7 @@ bool ContainedSegment::makeRoomForTreeNode(ProjSeq_SP ps0, bool doProject) {
         addSepCoForPtAndNode(pt, someNode, dummyDims, sepcos, treeBox);
         // Having set up a constraint with this Side, we must remove all its attached TreePlacements
         // from separate consideration.
-        const std::set<TreePlacement_SP> &tps = S->getTreePlacements();
+        const TreePlacementSet &tps = S->getTreePlacements();
         sideTps.insert(tps.cbegin(), tps.cend());
     }
 
@@ -429,10 +429,11 @@ bool ContainedSegment::makeRoomForTreeNode(ProjSeq_SP ps0, bool doProject) {
     // if they are not attached to any of the Sides we have already considered.
 
     // Begin by getting the set of all TreePlacements in the Face.
-    std::set<TreePlacement_SP> allTps = tp->getFace().getSetOfAllTreePlacements();
+    TreePlacementSet allTps = tp->getFace().getSetOfAllTreePlacements();
     // Subtract those that were attached to Sides with which we set up constraints.
-    std::set<TreePlacement_SP> tps;
-    std::set_difference(allTps.begin(), allTps.end(), sideTps.begin(), sideTps.end(), std::inserter(tps, tps.end()));
+    TreePlacementSet tps;
+    std::set_difference(allTps.begin(), allTps.end(), sideTps.begin(), sideTps.end(),
+            std::inserter(tps, tps.end()), CreationOrderLess<TreePlacement>());
     for (TreePlacement_SP tp1 : tps) {
         // Determine whether the *unpadded* tree box lies opposite the local goal segment, and
         // if so obtain some point that lies opposite.
