@@ -201,6 +201,7 @@ set(NEW_TEST_CASES
     threads
     transactionsOff
     transformConnectionPins
+    uniqueIds
     visibilityGraphMerges
     vpsc
     weightedAStar

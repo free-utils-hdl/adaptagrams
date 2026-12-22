@@ -379,7 +379,7 @@ ConnRefList Obstacle::attachedConnectors(void) const
 
 unsigned int Obstacle::uniqueId(void) const
 {
-    return m_unique_id;
+    return static_cast<unsigned int>(m_unique_id);
 }
 
 }

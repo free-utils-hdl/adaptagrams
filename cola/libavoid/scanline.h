@@ -28,6 +28,8 @@
 
 #include "libavoid/dllexport.h"
 
+#include <cstdint>
+#include <functional>
 #include <set>
 #include <list>
 
@@ -45,10 +47,11 @@ class VertInf;
 
 // ShiftSegment interface.
 class ShiftSegment
-{ 
+{
     public:
         ShiftSegment(const size_t dim)
-            : dimension(dim), uniqueId(getNewUniqueId())
+            : dimension(dim), uniqueId64(getNewUniqueId()),
+              uniqueId(static_cast<unsigned int>(uniqueId64))
         {
         }
         virtual ~ShiftSegment()
@@ -65,6 +68,9 @@ class ShiftSegment
         size_t dimension;
         double minSpaceLimit;
         double maxSpaceLimit;
+        // Full 64-bit creation id for ordering; uniqueId keeps its historical
+        // unsigned int type and value (lower 32 bits) for compatibility.
+        const std::uint64_t uniqueId64;
         const unsigned int uniqueId;
 };
 typedef std::list<ShiftSegment *> ShiftSegmentList;
@@ -107,6 +113,7 @@ class AVOID_EXPORT Node
     bool isInsideShape(size_t dimension);
     bool isShapeInShape(Node *another);
     unsigned int uniqueId(void) const;
+    std::uint64_t uniqueId64(void) const;
 };
 
 

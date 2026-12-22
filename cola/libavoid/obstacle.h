@@ -35,6 +35,7 @@
 #include <list>
 #include <set>
 
+#include <cstdint>
 #include <cstdio>
 
 #include "libavoid/geometry.h"
@@ -48,6 +49,7 @@ class Router;
 class Obstacle;
 class ConnEnd;
 class ConnRef;
+class Node;
 typedef std::list<Obstacle *> ObstacleList;
 typedef std::list<ConnRef *> ConnRefList;
 
@@ -93,6 +95,10 @@ class AVOID_EXPORT Obstacle
         //! @brief   Returns the position of this obstacle.
         //! @returns A point representing the position of this obstacle.
         virtual Point position(void) const = 0;
+        //! @brief Returns the lower 32 bits of this obstacle's creation id.
+        //! The full 64-bit id orders scanline nodes and other structures
+        //! internally; the unsigned int return type is kept for API
+        //! compatibility (Aksem #88).
         unsigned int uniqueId(void) const;
         
         void setNewPoly(const Polygon& poly);
@@ -135,9 +141,11 @@ class AVOID_EXPORT Obstacle
         std::vector<Point> possiblePinPoints(unsigned int pinClassId) const;
 
     protected:
+        friend class Node;
+
         Router *m_router;
         unsigned int m_id;
-        const unsigned int m_unique_id;
+        const std::uint64_t m_unique_id;
         Polygon m_polygon;
         bool m_active;
         ObstacleList::iterator m_router_obstacles_pos;

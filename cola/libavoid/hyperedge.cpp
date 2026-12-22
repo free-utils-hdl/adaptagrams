@@ -55,8 +55,8 @@ bool CmpVertInfByPosition::operator()(const VertInf *lhs,
     {
         return lhs->uniqueId < rhs->uniqueId;
     }
-    // Two vertices share an id only after the id counter wrapped (see the
-    // header). Order them anyway, so that a set never merges them.
+    // Two vertices could share an id only after all 2^64 ids were used (see
+    // the header). Order them anyway, so that a set never merges them.
     return std::less<const VertInf *>()(lhs, rhs);
 }
 

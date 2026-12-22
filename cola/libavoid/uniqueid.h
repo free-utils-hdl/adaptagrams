@@ -27,6 +27,16 @@
 #include <cstdint>
 #include <limits>
 
-unsigned int getNewUniqueId();
+// Returns the next non-zero 64-bit object creation id.  The counter is shared
+// by every Router in the process and is atomic.  A 32-bit counter wrapped after
+// 2^32 - 2 ids, which let live objects (pins, vertices, edges, obstacles and
+// scanline nodes) share an id and be merged by the sets ordered by id; the
+// 64-bit counter does not wrap in any realistic session (Aksem #88).
+std::uint64_t getNewUniqueId();
+
+// Internal hooks used to test the id counter near its 32-bit and 64-bit
+// limits without allocating billions of objects.
+std::uint64_t getNewUniqueIdCounterForTesting(void);
+void setNewUniqueIdCounterForTesting(std::uint64_t next);
 
 #endif //AVOID_UNIQUEID_H

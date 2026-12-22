@@ -272,7 +272,7 @@ bool ShapeConnectionPin::isExclusive(void) const
 }
 
 unsigned int ShapeConnectionPin::uniqueId(void) const {
-    return m_unique_id;
+    return static_cast<unsigned int>(m_unique_id);
 }
 
 void ShapeConnectionPin::updatePosition(const Point& newPosition)

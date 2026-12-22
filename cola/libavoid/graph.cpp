@@ -675,6 +675,11 @@ EdgeInf *EdgeInf::existingEdge(VertInf *i, VertInf *j)
 
 unsigned int EdgeInf::uniqueId(void) const
 {
+    return static_cast<unsigned int>(m_unique_id);
+}
+
+std::uint64_t EdgeInf::uniqueId64(void) const
+{
     return m_unique_id;
 }
 

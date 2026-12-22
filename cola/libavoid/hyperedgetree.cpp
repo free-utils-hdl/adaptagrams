@@ -23,6 +23,9 @@
 */
 
 #include <algorithm>
+#include <atomic>
+#include <cstdint>
+#include <functional>
 
 #include "libavoid/hyperedgetree.h"
 #include "libavoid/geometry.h"
@@ -38,11 +41,12 @@ namespace Avoid {
 
 // Creation order for HyperedgeTreeNodes. Like getNewUniqueId(), this only
 // needs to order the nodes of one routing pass relative to each other, so its
-// absolute value is irrelevant.
-static unsigned int nextNodeOrderId()
+// absolute value is irrelevant.  It is 64-bit and atomic since #88 so that
+// multiple routers on threads cannot race it or reach a 32-bit wrap.
+static std::uint64_t nextNodeOrderId()
 {
-    static unsigned int counter = 0;
-    return ++counter;
+    static std::atomic<std::uint64_t> counter{0};
+    return counter.fetch_add(1, std::memory_order_relaxed) + 1;
 }
 
 // Constructs a new hyperedge tree node.
@@ -852,7 +856,12 @@ bool CmpNodesInDim::operator()(const HyperedgeTreeNode *lhs,
     {
         return lhs->point[m_dimension] < rhs->point[m_dimension];
     }
-    return lhs->orderId < rhs->orderId;
+    if (lhs->orderId != rhs->orderId)
+    {
+        return lhs->orderId < rhs->orderId;
+    }
+    // Only possible after 2^64 nodes; never merge two nodes.
+    return std::less<const HyperedgeTreeNode *>()(lhs, rhs);
 }
 
 }

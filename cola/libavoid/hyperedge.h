@@ -76,13 +76,11 @@ typedef std::set<ConnRef *> ConnRefSet;
 // orthogonal partner, which the tree's search adds to its terminal set. The
 // tie-breaker must tell any two vertices apart: VertID doesn't (all
 // orthogonal partners share one), the address would bring heap layout back,
-// and uniqueId does, until the id counter, shared by all routers, wraps
-// after 2^32 - 2 ids (about 46,000 a transaction in the scene of
-// performance01). After a wrap, ids no longer follow creation order, and two
-// vertices can share one; such vertices are ordered by address as a last
-// resort, so that the set never merges two vertices. So two terminals at the
-// same point, such as pins of two touching shapes, are ordered by which was
-// created first.
+// and uniqueId does. The shared id counter is 64-bit since Aksem #88, so it
+// does not wrap in any realistic session; if all 2^64 ids were ever used,
+// such vertices are ordered by address as a last resort, so that the set
+// never merges two vertices. So two terminals at the same point, such as pins
+// of two touching shapes, are ordered by which was created first.
 struct AVOID_EXPORT CmpVertInfByPosition
 {
     bool operator()(const VertInf *lhs, const VertInf *rhs) const;

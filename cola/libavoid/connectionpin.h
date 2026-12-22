@@ -30,6 +30,8 @@
 #define AVOID_CONNECTIONPIN_H
 
 #include <cstdio>
+#include <cstdint>
+#include <functional>
 #include <set>
 #include <climits>
 #include <utility>
@@ -48,6 +50,7 @@ class Router;
 class ShapeRef;
 class JunctionRef;
 class ConnEnd;
+class CmpConnPinPtr;
 class VertInf;
 
 typedef std::pair<unsigned int, unsigned int> ConnectionPinIds;
@@ -274,6 +277,9 @@ class AVOID_EXPORT ShapeConnectionPin
         //! @return  A boolean denoting whether this pin is exclusive.
         //!
         bool isExclusive(void) const;
+        //! @brief Returns the lower 32 bits of this pin's creation id.
+        //! The full 64-bit id orders pins in ShapeConnectionPinSet; the
+        //! unsigned int return type is kept for API compatibility (Aksem #88).
         unsigned int uniqueId(void) const;
 
         ConnectionPinIds ids(void) const;
@@ -286,6 +292,7 @@ class AVOID_EXPORT ShapeConnectionPin
         friend class Obstacle;
         friend class ConnEnd;
         friend class Router;
+        friend class CmpConnPinPtr;
  
         void commonInitForShapeConnection(void);
         void updatePosition(const Point& newPosition);
@@ -304,7 +311,7 @@ class AVOID_EXPORT ShapeConnectionPin
         double m_y_offset;
         double m_inside_offset;
         ConnDirFlags m_visibility_directions;
-        unsigned int m_unique_id;
+        std::uint64_t m_unique_id;
         
         // Some extra properties.
         bool m_exclusive;
@@ -325,9 +332,15 @@ class CmpConnPinPtr
         {
         }
         bool operator()(const ShapeConnectionPin *lhs, 
-                const ShapeConnectionPin *rhs) const 
+                const ShapeConnectionPin *rhs) const
         {
-            return lhs->uniqueId() < rhs->uniqueId();
+            if (lhs->m_unique_id != rhs->m_unique_id)
+            {
+                return lhs->m_unique_id < rhs->m_unique_id;
+            }
+            // Only possible after all 2^64 ids have been used; keep distinct
+            // pins in the set rather than merging them.
+            return std::less<const ShapeConnectionPin *>()(lhs, rhs);
         }
 };
 

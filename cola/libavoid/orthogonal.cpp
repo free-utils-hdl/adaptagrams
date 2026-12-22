@@ -26,6 +26,7 @@
 #include <cstdlib>
 #include <cfloat>
 #include <cmath>
+#include <functional>
 #include <set>
 #include <map>
 #include <list>
@@ -718,7 +719,11 @@ struct PosVertInf
         // by the vertex's unique id so the sweep keeps both instead of
         // treating them as equal and dropping the second (Aksem #107).  The
         // dummy case above deliberately stays equal.
-        return vert->uniqueId < rhs.vert->uniqueId;
+        if (vert->uniqueId != rhs.vert->uniqueId)
+        {
+            return vert->uniqueId < rhs.vert->uniqueId;
+        }
+        return std::less<const VertInf *>()(vert, rhs.vert);
     }
 
     double pos;
@@ -751,7 +756,13 @@ struct CmpVertInf
         }
         // Break ties by creation order, not address order, so results do
         // not depend on heap layout.
-        return u->uniqueId < v->uniqueId;
+        if (u->uniqueId != v->uniqueId)
+        {
+            return u->uniqueId < v->uniqueId;
+        }
+        // Only possible after all 2^64 ids have been used; never merge two
+        // distinct vertices.
+        return std::less<const VertInf *>()(u, v);
     }
 };
 

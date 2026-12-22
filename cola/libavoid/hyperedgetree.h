@@ -27,6 +27,7 @@
 
 #include "libavoid/dllexport.h"
 
+#include <cstdint>
 #include <cstdio>
 #include <list>
 #include <map>
@@ -97,8 +98,8 @@ struct AVOID_EXPORT HyperedgeTreeNode
     bool isPinDummyEndpoint;
     bool visited;
     // Creation order: CmpNodesInDim's tie-break, in place of the node's
-    // address, so results do not depend on heap layout.
-    unsigned int orderId;
+    // address, so results do not depend on heap layout.  64-bit since #88.
+    std::uint64_t orderId;
 };
 
 struct AVOID_EXPORT HyperedgeTreeEdge

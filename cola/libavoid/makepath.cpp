@@ -30,6 +30,7 @@
 #include <cmath>
 
 #include <algorithm>
+#include <functional>
 #include <vector>
 #include <climits>
 #include <cfloat>
@@ -1037,7 +1038,11 @@ class CmpVisEdgeRotation
             {
                 return u->rotationLessThan(_lastPt, v);
             }
-            return u->uniqueId() < v->uniqueId();
+            if (u->uniqueId64() != v->uniqueId64())
+            {
+                return u->uniqueId64() < v->uniqueId64();
+            }
+            return std::less<const EdgeInf *>()(u, v);
         }
     private:
         const VertInf *_lastPt;
