@@ -57,6 +57,8 @@ diff
 !*/tests/Makefile.am
 !*/tests/CMakeLists.txt
 !*/tests/disabled-tests.txt
+!*/tests/oldroutechecks.h
+!*/tests/oldroutesbaseline.h
 !*/tests/new/
 !*/tests/new/**
 !*/tests/scenes/

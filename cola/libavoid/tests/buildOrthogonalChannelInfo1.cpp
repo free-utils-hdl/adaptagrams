@@ -1,4 +1,5 @@
 #include "libavoid/libavoid.h"
+#include "oldroutechecks.h"
 #include <sstream>
 using namespace Avoid;
 
@@ -54,7 +55,9 @@ void test()
 	new Avoid::ConnRef(router1, end1, end2);
 	router1->processTransaction();
 
+	OldRouteChecks::check(router1, __FILE__, "output");
 	router1->outputDiagram(IMAGE_OUTPUT_PATH "output/buildOrthogonalChannelInfo1");
+    OldRouteChecks::check(router1, __FILE__, "final");
     delete router1;
 }
 

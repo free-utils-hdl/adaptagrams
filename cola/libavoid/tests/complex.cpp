@@ -23,6 +23,7 @@
 */
 
 #include "libavoid/libavoid.h"
+#include "oldroutechecks.h"
 
     
 
@@ -54,6 +55,7 @@ int main(void)
     connRef->setCallback(connCallback, connRef);
     // Force inital callback:
     router->processTransaction();
+    OldRouteChecks::check(router, __FILE__, "transaction");
 
     printf("\nAdding a shape.\n");
     // Create the ShapeRef:
@@ -63,6 +65,7 @@ int main(void)
     shapePoly.ps[2] = Avoid::Point(1.5, 2.5);
     Avoid::ShapeRef *shapeRef = new Avoid::ShapeRef(router, shapePoly);
     router->processTransaction();
+    OldRouteChecks::check(router, __FILE__, "transaction");
 
     printf("\nShifting endpoint.\n");
     Avoid::Point dstPt2(6, 4.5);
@@ -70,37 +73,47 @@ int main(void)
     // It's expected you know the connector needs rerouting, so the callback
     // isn't called.  You can force it to be called though, via:
     router->processTransaction();
+    OldRouteChecks::check(router, __FILE__, "transaction");
 
     printf("\nMoving shape right by 0.5.\n");
     router->moveShape(shapeRef, 0.5, 0);
     router->processTransaction();
+    OldRouteChecks::check(router, __FILE__, "transaction");
 
     printf("\nChanging type to orthogonal.\n");
     connRef->setRoutingType(Avoid::ConnType_Orthogonal);
     router->processTransaction();
+    OldRouteChecks::check(router, __FILE__, "transaction");
 
     printf("\nChanging type back to polyline.\n");
     connRef->setRoutingType(Avoid::ConnType_PolyLine);
     router->processTransaction();
+    OldRouteChecks::check(router, __FILE__, "transaction");
 
     router->deleteConnector(connRef);
     printf("\nRemoving shape.\n");
     router->deleteShape(shapeRef);
     router->processTransaction();
+    OldRouteChecks::check(router, __FILE__, "transaction");
 
     printf("\nReadding shape.\n");
     shapeRef = new Avoid::ShapeRef(router, shapePoly);
     router->processTransaction();
+    OldRouteChecks::check(router, __FILE__, "transaction");
 
     printf("\nMoving shape right by 0.5.\n");
     router->moveShape(shapeRef, 0.5, 0);
     router->processTransaction();
+    OldRouteChecks::check(router, __FILE__, "transaction");
 
     router->deleteShape(shapeRef);
     shapeRef = nullptr;
     router->processTransaction();
+    OldRouteChecks::check(router, __FILE__, "transaction");
 
+	OldRouteChecks::check(router, __FILE__, "output");
 	router->outputDiagram(IMAGE_OUTPUT_PATH "output/complex");
+    OldRouteChecks::check(router, __FILE__, "final");
     delete router;
     return 0;
 }

@@ -111,6 +111,20 @@ compares two revisions on the libavoid benchmarks; `tools/run-disabled-tests.sh`
 checks that disabled GoogleTest tests still fail with the failure signatures
 recorded in `cola/libavoid/tests/disabled-tests.txt` (write or update the file
 from a Debug sanitizer build with `tools/run-disabled-tests.sh --update BUILD_DIR`).
+The old-style libavoid tests in `cola/libavoid/tests/*.cpp` instrumented for
+Aksem #79 verify that every connector still has a finite orthogonal display
+route of at least two points (and finite raw route points when present), and
+compare their platform-neutral route structure with
+`cola/libavoid/tests/oldroutesbaseline.h` in Debug and Release builds.
+The structure records endpoint attachment identities, vertex identities, fixed
+anchor endpoints and segment orientations, not the absolute coordinates of
+free segments moved by orthogonal nudging or platform-variable hyperedge
+junction geometry.  Connectors with junction endpoints record their endpoint
+attachment graph (shape pins, free points and junction ids) and are validated
+for finite orthogonal routes; this keeps the baseline free of platform-specific
+hashes.  To refresh the baseline after an intentional routing change, run those
+tests with `AVOID_UPDATE_ROUTE_BASELINES=1` and replace the baseline table; set
+`AVOID_PRINT_ROUTE_KEYS=1` to print the structural keys used for the hash.
 
 ### Visual Studio
 

@@ -1,4 +1,5 @@
 #include "libavoid/libavoid.h"
+#include "oldroutechecks.h"
 using namespace Avoid;
 int main(void) {
     Router *router = new Router(OrthogonalRouting);
@@ -45,10 +46,13 @@ int main(void) {
     ConnEnd dstPt716502036(Point(51800, 50925), 15);
     new ConnRef(router, srcPt716502036, dstPt716502036, 716502036);
     router->processTransaction();
+    OldRouteChecks::check(router, __FILE__, "output");
     router->outputDiagram(IMAGE_OUTPUT_PATH "output/junction02-1");
     router->moveJunction(junction478845150, 585, 0);
     router->processTransaction();
+    OldRouteChecks::check(router, __FILE__, "output");
     router->outputDiagram(IMAGE_OUTPUT_PATH "output/junction02-2");
+    OldRouteChecks::check(router, __FILE__, "final");
     delete router;
     return 0;
 };

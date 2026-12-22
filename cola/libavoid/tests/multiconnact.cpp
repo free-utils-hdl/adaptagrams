@@ -23,6 +23,7 @@
 */
 
 #include "libavoid/libavoid.h"
+#include "oldroutechecks.h"
 
     
 
@@ -58,17 +59,21 @@ int main(void)
     connRef2->setCallback(connCallback, connRef2);
     
     router->processTransaction();
+    OldRouteChecks::check(router, __FILE__, "transaction");
 
     printf("\nShifting endpoint.\n");
     connRef->setEndpoints(Avoid::Point(0,375), Avoid::Point(775,400));
     connRef2->setEndpoints(Avoid::Point(775,625), Avoid::Point(350,450));
     router->processTransaction();
+    OldRouteChecks::check(router, __FILE__, "transaction");
 
     printf("\nShifting endpoint.\n");
     connRef->setEndpoints(Avoid::Point(0,400), Avoid::Point(775,400));
     connRef2->setEndpoints(Avoid::Point(775,625), Avoid::Point(350,475));
     router->processTransaction();
+    OldRouteChecks::check(router, __FILE__, "transaction");
 
+    OldRouteChecks::check(router, __FILE__, "final");
     delete router;
     return 0;
 }

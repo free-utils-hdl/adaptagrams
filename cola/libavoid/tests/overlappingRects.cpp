@@ -1,4 +1,5 @@
 #include "libavoid/libavoid.h"
+#include "oldroutechecks.h"
 using namespace Avoid;
 int main(void) {
     Router *router = new Router(
@@ -2321,7 +2322,9 @@ int main(void) {
     connRef209->setRoutingType((ConnType)2);
 
     router->processTransaction();
+    OldRouteChecks::check(router, __FILE__, "output");
     router->outputDiagram(IMAGE_OUTPUT_PATH "output/overlappingRects");
+    OldRouteChecks::check(router, __FILE__, "final");
     delete router;
     return 0;
 };

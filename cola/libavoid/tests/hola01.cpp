@@ -7,6 +7,7 @@
 // Problem happens if EDGE128 is defined.
 
 #include "libavoid/libavoid.h"
+#include "oldroutechecks.h"
 
 using namespace Avoid;
 int main(void) {
@@ -998,7 +999,9 @@ int main(void) {
 #endif
 
     router->processTransaction();
+    OldRouteChecks::check(router, __FILE__, "output");
     router->outputDiagram(IMAGE_OUTPUT_PATH "output/hola01");
+    OldRouteChecks::check(router, __FILE__, "final");
     delete router;
     return 0;
 };

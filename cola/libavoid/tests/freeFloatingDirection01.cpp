@@ -1,4 +1,5 @@
 #include "libavoid/libavoid.h"
+#include "oldroutechecks.h"
 using namespace Avoid;
 int main(void) {
     Router *router = new Router(
@@ -3314,9 +3315,12 @@ int main(void) {
     connRef410->setRoutingType((ConnType)2);
 
     router->processTransaction();
+    OldRouteChecks::check(router, __FILE__, "output");
     router->outputDiagram(IMAGE_OUTPUT_PATH "output/freeFloatingDirection01");
+    OldRouteChecks::check(router, __FILE__, "output");
     router->outputDiagramSVG(IMAGE_OUTPUT_PATH "output/freeFloatingDirection01");
     assert(connRef239->displayRoute().size() == 4);
+    OldRouteChecks::check(router, __FILE__, "final");
     delete router;
     return 0;
 };

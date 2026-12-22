@@ -1,4 +1,5 @@
 #include "libavoid/libavoid.h"
+#include "oldroutechecks.h"
 using namespace Avoid;
 int main(void) {
     Router *router = new Router(
@@ -74,7 +75,9 @@ int main(void) {
     connRef41657796->setRoutingType((ConnType)2);
 
     router->processTransaction();
+    OldRouteChecks::check(router, __FILE__, "output");
     router->outputDiagramSVG("nudgeold");
+    OldRouteChecks::check(router, __FILE__, "final");
     delete router;
     return 0;
 };

@@ -23,6 +23,7 @@
 */
 
 #include "libavoid/libavoid.h"
+#include "oldroutechecks.h"
 
 using Avoid::ConnDirUp;
 using Avoid::ConnDirDown;
@@ -65,8 +66,10 @@ int main(void)
     new Avoid::ConnRef(router, srcPt, dstPt);
     
     router->processTransaction();
+    OldRouteChecks::check(router, __FILE__, "output");
     router->outputDiagram(IMAGE_OUTPUT_PATH "output/inline");
 
+    OldRouteChecks::check(router, __FILE__, "final");
     delete router;
     return 0;
 }

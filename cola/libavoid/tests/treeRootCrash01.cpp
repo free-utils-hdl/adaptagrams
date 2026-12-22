@@ -1,4 +1,5 @@
 #include "libavoid/libavoid.h"
+#include "oldroutechecks.h"
 #include <sstream>
 
 void test()
@@ -107,6 +108,7 @@ void test()
 	router0->processTransaction();
 
 	newanddeletedobjects_0 = router0->newAndDeletedObjectListsFromHyperedgeImprovement();
+	OldRouteChecks::check(router0, __FILE__, "output");
 	router0->outputDiagram(IMAGE_OUTPUT_PATH "output/treeRootCrash01-1");
 	
 	conn0_117136925->clearFixedRoute();
@@ -119,16 +121,20 @@ void test()
 	router0->processTransaction();
 
 	newanddeletedobjects_0 = router0->newAndDeletedObjectListsFromHyperedgeImprovement();
+	OldRouteChecks::check(router0, __FILE__, "output");
 	router0->outputDiagram(IMAGE_OUTPUT_PATH "output/treeRootCrash01-2");
 	router0->processTransaction();
 
 	newanddeletedobjects_0 = router0->newAndDeletedObjectListsFromHyperedgeImprovement();
+	OldRouteChecks::check(router0, __FILE__, "output");
 	router0->outputDiagram(IMAGE_OUTPUT_PATH "output/treeRootCrash01-3");
 	
 	router0->hyperedgeRerouter()->registerHyperedgeForRerouting(junction0_526491597);
 	router0->processTransaction();
+	OldRouteChecks::check(router0, __FILE__, "output");
 	router0->outputDiagram(IMAGE_OUTPUT_PATH "output/treeRootCrash01-4");
 
+	OldRouteChecks::check(router0, __FILE__, "final");
 	delete router0;
 }
 
