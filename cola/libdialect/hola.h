@@ -38,16 +38,18 @@ namespace dialect {
 //!         See Steve Kieffer, Tim Dwyer, Kim Marriott, and Michael Wybrow.
 //!         HOLA: Human-like Orthogonal Network Layout.
 //!         IEEE Transactions on Visualization and Computer Graphics 22, no. 1 (2016): 349-358.
-//! @param[in, out] G  The Graph to be laid out. Node positions are updated in-place. Constraints
-//!                    are set in the Graph's SepMatrix.
+//! @param[in, out] G  The Graph to be laid out. Node positions are updated in-place. Any
+//!                    existing constraints in G's SepMatrix are cleared and replaced with
+//!                    constraints for the new layout.
 //! @param[in] opts  Options controlling the layout.
 //! @param[out] logger  Optional pointer to a Logger in which to record TGLF for various stages
 //!                     of the layout process. Useful for debugging.
 void doHOLA(dialect::Graph &G, const dialect::HolaOpts &holaOpts, dialect::Logger *logger = nullptr);
 
 //! @brief  Convenience function to do HOLA layout with default options.
-//! @param[in, out] G  The Graph to be laid out. Node positions are updated in-place. Constraints
-//!                    are set in the Graph's SepMatrix.
+//! @param[in, out] G  The Graph to be laid out. Node positions are updated in-place. Any
+//!                    existing constraints in G's SepMatrix are cleared and replaced with
+//!                    constraints for the new layout.
 void doHOLA(dialect::Graph &G);
 
 

@@ -241,6 +241,7 @@ class AVOID_EXPORT ShapeConnectionPin
         //! @return  A boolean denoting whether this pin is exclusive.
         //!
         bool isExclusive(void) const;
+        unsigned int uniqueId(void) const;
 
         ConnectionPinIds ids(void) const;
 
@@ -270,6 +271,7 @@ class AVOID_EXPORT ShapeConnectionPin
         double m_y_offset;
         double m_inside_offset;
         ConnDirFlags m_visibility_directions;
+        unsigned int m_unique_id;
         
         // Some extra properties.
         bool m_exclusive;
@@ -289,7 +291,7 @@ class CmpConnPinPtr
         bool operator()(const ShapeConnectionPin *lhs, 
                 const ShapeConnectionPin *rhs) const 
         {
-            return (*lhs) < (*rhs);
+            return lhs->uniqueId() < rhs->uniqueId();
         }
 };
 

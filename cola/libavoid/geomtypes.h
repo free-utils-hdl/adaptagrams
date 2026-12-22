@@ -343,7 +343,6 @@ class AVOID_EXPORT ReferencingPolygon : public PolygonInterface
         size_t size(void) const;
         int id(void) const;
         const Point& at(size_t index) const;
-
         int _id;
         std::vector<std::pair<const Polygon *, unsigned short> > psRef;
         std::vector<Point> psPoints;

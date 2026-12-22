@@ -32,6 +32,7 @@
 #include <list>
 
 #include "libavoid/geomtypes.h"
+#include "uniqueid.h"
 
 
 namespace Avoid {
@@ -47,7 +48,7 @@ class ShiftSegment
 { 
     public:
         ShiftSegment(const size_t dim)
-            : dimension(dim)
+            : dimension(dim), uniqueId(getNewUniqueId())
         {
         }
         virtual ~ShiftSegment()
@@ -64,6 +65,7 @@ class ShiftSegment
         size_t dimension;
         double minSpaceLimit;
         double maxSpaceLimit;
+        const unsigned int uniqueId;
 };
 typedef std::list<ShiftSegment *> ShiftSegmentList;
 
@@ -103,6 +105,8 @@ class AVOID_EXPORT Node
     double firstPointAbove(size_t dim);
     double firstPointBelow(size_t dim);
     bool isInsideShape(size_t dimension);
+    bool isShapeInShape(Node *another);
+    unsigned int uniqueId(void) const;
 };
 
 

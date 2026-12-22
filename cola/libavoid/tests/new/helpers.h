@@ -200,7 +200,7 @@ MATCHER_P(IsEqualToRoute, value, "equal routes") {
 
     bool result = true;
     *result_listener << "\n";
-    for (int i = 0; i < actualRoute.size(); i++) {
+    for (std::vector<Point>::size_type i = 0; i < actualRoute.size(); i++) {
         if (!(compare_float(actualRoute.at(i).x, value.at(i).x) &&
               compare_float(actualRoute.at(i).y, value.at(i).y))) {
             *result_listener << "Point " << (i + 1) << ": actual (" << actualRoute.at(i).x << ", "

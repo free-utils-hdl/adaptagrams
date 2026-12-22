@@ -31,6 +31,7 @@
 #include "libavoid/router.h"
 #include "libavoid/visibility.h"
 #include "libavoid/debug.h"
+#include "uniqueid.h"
 
 
 namespace Avoid {
@@ -46,6 +47,7 @@ ShapeConnectionPin::ShapeConnectionPin(ShapeRef *shape,
       m_y_offset(yPortionOffset),
       m_inside_offset(insideOffset),
       m_visibility_directions(visDirs),
+      m_unique_id(getNewUniqueId()),
       m_exclusive(true),
       m_connection_cost(0.0),
       m_vertex(nullptr),
@@ -65,6 +67,7 @@ ShapeConnectionPin::ShapeConnectionPin(ShapeRef *shape,
       m_y_offset(yOffset),
       m_inside_offset(insideOffset),
       m_visibility_directions(visDirs),
+      m_unique_id(getNewUniqueId()),
       m_exclusive(true),
       m_connection_cost(0.0),
       m_vertex(nullptr),
@@ -143,6 +146,7 @@ ShapeConnectionPin::ShapeConnectionPin(JunctionRef *junction,
       m_y_offset(0.0),
       m_inside_offset(0.0),
       m_visibility_directions(visDirs),
+      m_unique_id(getNewUniqueId()),
       m_exclusive(true),
       m_connection_cost(0.0),
       m_vertex(nullptr),
@@ -228,6 +232,10 @@ void ShapeConnectionPin::setExclusive(const bool exclusive)
 bool ShapeConnectionPin::isExclusive(void) const
 {
     return m_exclusive;
+}
+
+unsigned int ShapeConnectionPin::uniqueId(void) const {
+    return m_unique_id;
 }
 
 void ShapeConnectionPin::updatePosition(const Point& newPosition)

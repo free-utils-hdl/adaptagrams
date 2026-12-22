@@ -287,9 +287,6 @@ inline void Blocks::insert(Block *block)
     m_blocks.push_back(block);
 }
 
-struct UnsatisfiableException {
-    Constraints path;
-};
 struct UnsatisfiedConstraint {
     UnsatisfiedConstraint(Constraint& c):c(c) {}
     Constraint& c;

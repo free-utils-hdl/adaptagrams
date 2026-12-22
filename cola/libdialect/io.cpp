@@ -68,6 +68,10 @@ Graph_SP dialect::buildGraphFromTglf(istream &in) {
     Node_SP node;
     Edge_SP edge;
     while (getline(in, line)) {
+        // Tolerate CRLF line endings when parsing files produced on Windows.
+        if (!line.empty() && line.back() == '\r') {
+            line.pop_back();
+        }
         // Skip empty lines.
         if (line.empty()) continue;
         // Comment lines begin with "//". (See https://stackoverflow.com/a/40441240)

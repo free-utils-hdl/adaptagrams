@@ -27,12 +27,14 @@
 #include "libavoid/router.h"
 #include "libavoid/connectionpin.h"
 #include "libavoid/debug.h"
+#include "uniqueid.h"
 
 namespace Avoid {
 
 
 Obstacle::Obstacle(Router *router, Polygon ply, const unsigned int id)
     : m_router(router),
+      m_unique_id(getNewUniqueId()),
       m_polygon(ply),
       m_active(false),
       m_first_vert(nullptr),
@@ -348,6 +350,11 @@ ConnRefList Obstacle::attachedConnectors(void) const
         attachedConns.push_back(connEnd->m_conn_ref);
     }
     return attachedConns;
+}
+
+unsigned int Obstacle::uniqueId(void) const
+{
+    return m_unique_id;
 }
 
 }

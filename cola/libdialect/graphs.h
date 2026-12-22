@@ -781,6 +781,18 @@ public:
     //! @brief  Remove an incident Edge.
     void removeEdge(const dialect::Edge &edge);
 
+    //! @brief  Save this Node's edge lookup tables and degree.
+    //!
+    //! Used by library code that temporarily works on a Graph copy whose Nodes
+    //! are shared with the caller's Graph (for example doHOLA peeling). Such
+    //! code must not leave the caller's Nodes with severed edges.
+    void saveEdgeLookup(EdgesById &edges, EdgesById &edgesByOppId,
+            unsigned &degree) const;
+
+    //! @brief  Restore edge lookup tables and degree saved by saveEdgeLookup().
+    void restoreEdgeLookup(const EdgesById &edges,
+            const EdgesById &edgesByOppId, unsigned degree);
+
     //! @brief  Read-only access to this Node's lookup map for Edges by their ID.
     const EdgesById &getEdgeLookup(void) const { return m_edges; }
 
