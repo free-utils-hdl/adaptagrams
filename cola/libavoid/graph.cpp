@@ -410,7 +410,7 @@ void EdgeInf::checkVis(void)
 
     m_router->st_checked_edges++;
 
-    if (!(iID.isConnPt()))
+    if (!(iID.isConnPt()) && !(iID.isClusterVertex()))
     {
         cone1 = inValidRegion(m_router->IgnoreRegions, i->shPrev->point,
                 iPoint, i->shNext->point, jPoint);
@@ -434,7 +434,7 @@ void EdgeInf::checkVis(void)
     if (cone1)
     {
         // If outside the first cone, don't even bother checking.
-        if (!(jID.isConnPt()))
+        if (!(jID.isConnPt()) && !(jID.isClusterVertex()))
         {
             cone2 = inValidRegion(m_router->IgnoreRegions, j->shPrev->point,
                     jPoint, j->shNext->point, iPoint);
@@ -513,6 +513,12 @@ int EdgeInf::firstBlocker(void)
         if (k->id == dummyOrthogID)
         {
             // Don't include orthogonal dummy vertices.
+            k = k->lstNext;
+            continue;
+        }
+        if (kID.isClusterVertex())
+        {
+            // Cluster corners are routing waypoints, not obstacle edges.
             k = k->lstNext;
             continue;
         }

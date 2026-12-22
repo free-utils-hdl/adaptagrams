@@ -67,6 +67,7 @@ class AVOID_EXPORT VertID
         static const VertIDProps PROP_ConnectionPin;
         static const VertIDProps PROP_ConnCheckpoint;
         static const VertIDProps PROP_DummyPinHelper;
+        static const VertIDProps PROP_ClusterVertex;
 
         VertID();
         VertID(unsigned int id, unsigned short n, VertIDProps p = 0);
@@ -102,6 +103,10 @@ class AVOID_EXPORT VertID
         inline bool isDummyPinHelper(void) const
         {
             return (props & PROP_DummyPinHelper) ? true : false;
+        }
+        inline bool isClusterVertex(void) const
+        {
+            return (props & PROP_ClusterVertex) ? true : false;
         }
 };
 

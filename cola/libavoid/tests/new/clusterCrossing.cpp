@@ -106,6 +106,15 @@ TEST_P(ClusterWithoutCornerShapes, Routes) {
 
     EXPECT_TRUE(conn->hasValidRoute())
             << routeToString(conn->displayRoute());
+    if ((c.routingType == ConnType_PolyLine) &&
+            (c.name == "PolyLine_BothOutside"))
+    {
+        // Polyline cluster corners are added as visibility vertices, so the
+        // crossing penalty can steer an outside connector around the cluster.
+        EXPECT_FALSE(routeEntersBox(conn->displayRoute(), Box{
+                Point(100, 100), Point(200, 200) }))
+                << routeToString(conn->displayRoute());
+    }
 }
 
 // Orthogonal connectors route today.
@@ -119,12 +128,13 @@ INSTANTIATE_TEST_SUITE_P(Orthogonal, ClusterWithoutCornerShapes,
                     Point(120, 120), Point(180, 180) }),
         clusterCaseName);
 
-// Polyline connectors fail an assertion in cost() (makepath.cpp) in Debug
-// builds, because a corner of the cluster isn't a vertex of the visibility
-// graph. Release builds route, so these cases fail in Debug only.
-// Reproduces https://github.com/Aksem/adaptagrams/issues/110.
-// Disabled until it is fixed.
-INSTANTIATE_TEST_SUITE_P(DISABLED_PolyLine, ClusterWithoutCornerShapes,
+// Polyline connectors used to fail an assertion in cost() (makepath.cpp) in
+// Debug builds, because a corner of the cluster wasn't a vertex of the
+// visibility graph.  Cluster corners without a shape vertex now get
+// visibility vertices of their own, so the connector routes and the crossing
+// penalty can steer it around the cluster
+// (https://github.com/Aksem/adaptagrams/issues/110).
+INSTANTIATE_TEST_SUITE_P(PolyLine, ClusterWithoutCornerShapes,
         ::testing::Values(
             ClusterCase{ "PolyLine_BothOutside", ConnType_PolyLine,
                     Point(50, 120), Point(250, 120) },
@@ -133,6 +143,39 @@ INSTANTIATE_TEST_SUITE_P(DISABLED_PolyLine, ClusterWithoutCornerShapes,
             ClusterCase{ "PolyLine_BothInside", ConnType_PolyLine,
                     Point(120, 120), Point(180, 180) }),
         clusterCaseName);
+
+TEST(ClusterWithoutCornerShapes, PolyLineClusterUpdatesOnSetNewPolyAndDelete) {
+    Router router(OrthogonalRouting | PolyLineRouting);
+    Rectangle rs(Point(140, 140), Point(160, 160));
+    new ShapeRef(&router, rs);
+    ClusterRef *cluster = new ClusterRef(&router,
+            Rectangle(Point(100, 100), Point(200, 200)));
+    ConnRef *conn = new ConnRef(&router, ConnEnd(Point(50, 120)),
+            ConnEnd(Point(250, 120)));
+    conn->setRoutingType(ConnType_PolyLine);
+    router.processTransaction();
+    const Box oldBox = { Point(100, 100), Point(200, 200) };
+    EXPECT_TRUE(conn->hasValidRoute());
+    EXPECT_FALSE(routeEntersBox(conn->displayRoute(), oldBox))
+            << routeToString(conn->displayRoute());
+
+    // Moving the cluster must rebuild its visibility vertices rather than
+    // leaving the old corners in the graph.
+    const Box newBox = { Point(80, 110), Point(180, 210) };
+    cluster->setNewPoly(Rectangle(newBox.min, newBox.max));
+    router.processTransaction();
+    EXPECT_TRUE(conn->hasValidRoute());
+    EXPECT_FALSE(routeEntersBox(conn->displayRoute(), newBox))
+            << routeToString(conn->displayRoute());
+
+    // Deleting the cluster removes those corners, so the route may go
+    // straight through the area again.
+    router.deleteCluster(cluster);
+    router.processTransaction();
+    EXPECT_TRUE(conn->hasValidRoute());
+    EXPECT_TRUE(routeEntersBox(conn->displayRoute(), newBox))
+            << routeToString(conn->displayRoute());
+}
 
 // The scene of ClusterWithoutCornerShapes, with a second connector whose
 // checkpoint lies on the scene's top line. When the checkpoint must be left

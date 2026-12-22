@@ -29,6 +29,7 @@
 #define AVOID_CLUSTER_H
 
 #include <list>
+#include <vector>
 
 #include "libavoid/geometry.h"
 #include "libavoid/dllexport.h"
@@ -36,6 +37,7 @@
 namespace Avoid {
 
 class Router;
+class VertInf;
 class ClusterRef;
 typedef std::list<ClusterRef *> ClusterRefList;
 
@@ -48,12 +50,21 @@ typedef std::list<ClusterRef *> ClusterRefList;
 //! end inside a cluster will not route outside it, and connectors that begin 
 //! and end outside the cluster will not enter the cluster.
 //! 
-//! @note   While the functionality of this class works, it is currently 
+//! @note   While the functionality of this class works, it is currently
 //!         experimental you will likely suffer a large performance hit
 //!         when using it.
 //!
-//! @note   Clusters work only for polyline routes, orthogonal routes are not
-//!         supported yet!
+//! @note   The cluster crossing penalty is computed for polyline routes from
+//!         polygon(), and for orthogonal routes from rectangularPolygon().
+//!         For polyline routes, cluster corners that are not shape corners
+//!         are added to the visibility graph automatically, so the penalty
+//!         can make routes go around the cluster.  For orthogonal routes the
+//!         cluster corners are not added to the orthogonal visibility graph;
+//!         the penalty can only affect those routes where the graph already
+//!         has lines and vertices around the cluster (for example from shape
+//!         corners on its boundary or from a checkpoint needing room).
+//!
+//! @note   Orthogonal routes are not otherwise supported by ClusterRef.
 //!
 class AVOID_EXPORT ClusterRef
 {
@@ -64,15 +75,17 @@ class AVOID_EXPORT ClusterRef
         //! scene at once.  The router owns the cluster: remove and free it
         //! with Router::deleteCluster(), or leave it to be freed when the
         //! router is destroyed.  The cluster can effectively be moved with
-        //! ClusterRef::setNewPoly().  Connectors already routed are not
-        //! rerouted because of the new cluster: they keep their routes until
-        //! something else makes the router reroute them
+        //! ClusterRef::setNewPoly().  Already-routed connectors are marked
+        //! for rerouting when a cluster is created, updated or deleted, so
+        //! their routes respect the cluster crossing penalty
         //! (https://github.com/Aksem/adaptagrams/issues/135).
         //!
         //! The poly argument should be used to specify a polygon boundary.
         //! The rectangular boundary will be automatically generated from this.
         //! The polygon boundary could be a convex hull consisting of points
-        //! from the boundaries of shapes.
+        //! from the boundaries of shapes.  For polyline routing its corners
+        //! need not be shape corners: corners without an existing shape
+        //! vertex get visibility vertices of their own (Aksem #110).
         //!
         //! The cluster doesn't keep poly.  It copies each point whose id is
         //! 0.  A point with any other id stands for point vn of the shape
@@ -139,12 +152,18 @@ class AVOID_EXPORT ClusterRef
         void makeInactive(void);
 
     private:
+        friend class Router;
+
+        void addPolylineVertices(void);
+        void removePolylineVertices(void);
+
         Router *m_router;
         unsigned int m_id;
         ReferencingPolygon m_polygon;
         Polygon m_rectangular_polygon;
         bool m_active;
         ClusterRefList::iterator m_clusterrefs_pos;
+        std::vector<VertInf *> m_polyline_vertices;
 };
 
 

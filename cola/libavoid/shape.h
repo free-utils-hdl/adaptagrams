@@ -98,11 +98,18 @@ class AVOID_EXPORT ShapeRef : public Obstacle
         //! The shape can be moved with Router::moveShape() and removed
         //! from the scene and freed with Router::deleteShape().
         //!
-        //! The poly argument will usually be the boundary of the shape in your 
+        //! The poly argument will usually be the boundary of the shape in your
         //! application with additional buffer of several pixels on each side.
         //! Specifying such a buffer results in connectors leaving a small
         //! amount of space around shapes, rather than touching them on the
         //! corners or edges.
+        //!
+        //! The polygon is a simple closed boundary; its last point is joined
+        //! back to the first.  Consecutive duplicate points (including a
+        //! repeated first point at the end) are ignored for routing, and the
+        //! points may be listed in either winding order: a positive
+        //! shapeBufferDistance always expands the shape outwards for polyline
+        //! routing.  Simple non-convex polygons are supported.
         //! The polygon is copied; the caller does not need to keep it alive.
         //!
         //! @note Regarding IDs:
