@@ -107,7 +107,7 @@ protected:
 // it doesn't connect.
 TEST_F(OneSidedChannels, LeftSideWithoutRightSide) {
     buildLeftSideWithoutRightSide();
-    router->outputDiagramSVG(IMAGE_OUTPUT_PATH "output/OneSidedChannels_LeftSideWithoutRightSide");
+    writeTestSvg(router);
     expectRoutesAvoidShapes();
 }
 
@@ -120,7 +120,7 @@ TEST_F(OneSidedChannels, LeftSideWithoutRightSide) {
 // until it is fixed.
 TEST_F(OneSidedChannels, InnerSegmentsDontOverlap) {
     buildLeftSideWithoutRightSide();
-    router->outputDiagramSVG(IMAGE_OUTPUT_PATH "output/OneSidedChannels_InnerSegmentsDontOverlap");
+    writeTestSvg(router);
     EXPECT_EQ(innerSegmentOverlaps(conns), "");
 }
 
@@ -143,7 +143,7 @@ TEST_F(OneSidedChannels, RightSideWithoutLeftSide) {
     connect(s0, 1, s1, 2);
 
     router->processTransaction();
-    router->outputDiagramSVG(IMAGE_OUTPUT_PATH "output/OneSidedChannels_RightSideWithoutLeftSide");
+    writeTestSvg(router);
     expectRoutesAvoidShapes();
 }
 
@@ -165,6 +165,6 @@ TEST_F(OneSidedChannels, RightSideWithoutLeftSideInRange) {
     connect(s1, 1, s2, 1);
 
     router->processTransaction();
-    router->outputDiagramSVG(IMAGE_OUTPUT_PATH "output/OneSidedChannels_RightSideWithoutLeftSideInRange");
+    writeTestSvg(router);
     expectRoutesAvoidShapes();
 }

@@ -91,7 +91,7 @@ TEST_F(HyperedgeRerouterRegistrations, TerminalsAreAttachedToTheNewConnectors) {
     router->processTransaction();
     size_t index = rerouter->registerHyperedgeForRerouting(terminals(4));
     std::string err = process();
-    router->outputDiagramSVG(IMAGE_OUTPUT_PATH "output/HyperedgeRerouterRegistrations_TerminalsAreAttachedToTheNewConnectors");
+    writeTestSvg(router);
 
     EXPECT_EQ(err.find("uninitialised"), std::string::npos) << err;
     HyperedgeNewAndDeletedObjectLists lists =
@@ -130,7 +130,7 @@ TEST_F(HyperedgeRerouterRegistrations, InvalidHyperedgeConnectorsAreRouted) {
     router->moveShape(shapes[1], 0, 200);
     size_t index = rerouter->registerHyperedgeForRerouting(junction);
     std::string err = process();
-    router->outputDiagramSVG(IMAGE_OUTPUT_PATH "output/HyperedgeRerouterRegistrations_InvalidHyperedgeConnectorsAreRouted");
+    writeTestSvg(router);
 
     EXPECT_NE(err.find("is invalid and will be ignored"), std::string::npos) << err;
     EXPECT_TRUE(isEmpty(rerouter->newAndDeletedObjectLists(index)));
@@ -177,7 +177,7 @@ TEST_F(HyperedgeRerouterRegistrations, OtherRegistrationsSurviveADeletedOne) {
     size_t kept = rerouter->registerHyperedgeForRerouting(j1);
     router->deleteShape(extra);
     std::string err = process();
-    router->outputDiagramSVG(IMAGE_OUTPUT_PATH "output/HyperedgeRerouterRegistrations_OtherRegistrationsSurviveADeletedOne");
+    writeTestSvg(router);
 
     EXPECT_TRUE(isEmpty(rerouter->newAndDeletedObjectLists(dropped)));
     EXPECT_FALSE(isEmpty(rerouter->newAndDeletedObjectLists(kept)));
@@ -208,7 +208,7 @@ TEST_F(HyperedgeRerouterRegistrations, HyperedgeRegisteredTwiceIsReroutedOnce) {
     size_t first = rerouter->registerHyperedgeForRerouting(j1);
     size_t second = rerouter->registerHyperedgeForRerouting(j2);
     std::string err = process();
-    router->outputDiagramSVG(IMAGE_OUTPUT_PATH "output/HyperedgeRerouterRegistrations_HyperedgeRegisteredTwiceIsReroutedOnce");
+    writeTestSvg(router);
 
     EXPECT_NE(err.find("already registered"), std::string::npos) << err;
     EXPECT_FALSE(isEmpty(rerouter->newAndDeletedObjectLists(first)));
@@ -236,7 +236,7 @@ TEST_P(HyperedgeRerouterTerminalCount, FewTerminalsAreInvalid) {
     router->processTransaction();
     size_t index = rerouter->registerHyperedgeForRerouting(terminals(GetParam()));
     std::string err = process();
-    router->outputDiagramSVG(IMAGE_OUTPUT_PATH "output/HyperedgeRerouterTerminalCount_FewTerminalsAreInvalid-" + std::to_string(GetParam()));
+    writeTestSvg(router);
 
     EXPECT_NE(err.find("is invalid and will be ignored"), std::string::npos) << err;
     EXPECT_TRUE(isEmpty(rerouter->newAndDeletedObjectLists(index)));
@@ -303,9 +303,7 @@ TEST_P(HyperedgeRerouterSharedPin, BothShapesStayConnected) {
     size_t index =
             router.hyperedgeRerouter()->registerHyperedgeForRerouting(junction);
     router.processTransaction();
-    router.outputDiagramSVG(IMAGE_OUTPUT_PATH
-            "output/HyperedgeRerouterSharedPin_BothShapesStayConnected_" +
-            std::string(exclusive ? "Exclusive" : "NotExclusive"));
+    writeTestSvg(&router);
 
     HyperedgeNewAndDeletedObjectLists lists =
             router.hyperedgeRerouter()->newAndDeletedObjectLists(index);

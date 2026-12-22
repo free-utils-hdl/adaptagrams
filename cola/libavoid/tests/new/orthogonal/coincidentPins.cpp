@@ -69,8 +69,7 @@ TEST_P(CoincidentPinsTest, EitherPinIsReachable) {
             ConnEnd(c, 3));
     conn->setRoutingType(p.routingType);
     router.processTransaction();
-    router.outputDiagramSVG(IMAGE_OUTPUT_PATH
-            "output/CoincidentPinsTest_EitherPinIsReachable_" + p.name);
+    writeTestSvg(&router);
 
     const PolyLine& route = conn->displayRoute();
     EXPECT_TRUE(conn->hasValidRoute()) << routeToString(route);

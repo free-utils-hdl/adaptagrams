@@ -97,7 +97,7 @@ TEST_P(CollinearFixedSegments, FixedEndSegmentsDoNotOverlap) {
     }
 
     router->processTransaction();
-    router->outputDiagramSVG(IMAGE_OUTPUT_PATH "output/CollinearFixedSegments_" + param.name);
+    writeTestSvg(router);
 
     EXPECT_FALSE(router->existsOrthogonalFixedSegmentOverlap());
 }

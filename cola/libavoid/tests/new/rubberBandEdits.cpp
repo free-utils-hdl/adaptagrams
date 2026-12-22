@@ -275,8 +275,8 @@ public:
         return failures == 0;
     }
 
-    void writeSvg(const std::string& name) {
-        router.outputDiagramSVG(IMAGE_OUTPUT_PATH "output/" + name);
+    void writeSvg(const std::string& suffix) {
+        writeTestSvg(&router, suffix);
     }
 
     EditorRouter router;
@@ -329,7 +329,7 @@ public:
         build();
         scene.process();
         if (!scene.check("initial scene")) {
-            scene.writeSvg("RubberBandEdits_Seed" +
+            scene.writeSvg("-Seed" +
                     std::to_string(seed) + "-failed");
             return;
         }
@@ -349,13 +349,13 @@ public:
             const std::string when = "step " + std::to_string(step) + " (" +
                     lastEdit + ")";
             if (!scene.check(when)) {
-                scene.writeSvg("RubberBandEdits_Seed" +
+                scene.writeSvg("-Seed" +
                         std::to_string(seed) + "-failed");
                 return;
             }
         }
         if (seed == 1) {
-            scene.writeSvg("RubberBandEdits_Seed1");
+            scene.writeSvg("-Seed1");
         }
     }
 

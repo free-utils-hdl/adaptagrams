@@ -108,7 +108,26 @@ Options (passed to `cmake -S cola -B build`):
 The root `Makefile` wraps the common commands: `make build`, `make test`,
 `make python`, `make install`, `make uninstall`.  `tools/bench-compare.sh`
 compares two revisions on the libavoid benchmarks; `tools/run-disabled-tests.sh`
-checks that disabled GoogleTest tests still fail.
+checks that disabled GoogleTest tests still fail with the failure signatures
+recorded in `cola/libavoid/tests/disabled-tests.txt` (write or update the file
+from a Debug sanitizer build with `tools/run-disabled-tests.sh --update BUILD_DIR`).
+
+### Visual Studio
+
+The old Visual Studio 2010 projects (`cola/libavoid/libavoid.sln`,
+`cola/libavoid/libavoid.vcxproj` and `cola/libavoid/tests/msctests/`) were
+stale and unmaintained (missing sources and headers, outdated toolset, and no
+projects for the newer tests), so they have been removed (Aksem #115).
+Visual Studio can open the `cola` CMake folder directly (File > Open > Folder),
+or generate a solution from CMake:
+
+```sh
+cmake -S cola -B build -G "Visual Studio 17 2022" -A x64
+cmake --build build --config Release --parallel
+```
+
+The MSYS2 UCRT64 CMake build is also supported, as the CI configuration
+shows.
 
 ### GNU automake
 

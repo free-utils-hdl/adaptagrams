@@ -159,6 +159,10 @@ endif()
 # GoogleTest integration is part of the baseline.
 add_library(testHelpers new/helpers.cpp)
 target_include_directories(testHelpers PUBLIC new/)
+target_compile_definitions(testHelpers PRIVATE
+    IMAGE_OUTPUT_PATH="${CMAKE_CURRENT_BINARY_DIR}/"
+    TEST_DATA_PATH="${CMAKE_CURRENT_BINARY_DIR}/"
+)
 if(TARGET GTest::gmock_main)
     target_link_libraries(testHelpers GTest::gmock_main avoid)
 else()

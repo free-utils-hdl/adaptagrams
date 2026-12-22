@@ -1428,10 +1428,22 @@ void ConstrainedFDLayout::outputInstanceToSVG(std::string instanceName)
         }
     }
 
-    minX -= 50;
-    minY -= 50;
-    maxX += 50;
-    maxY += 50;
+    if (boundingBoxes.empty())
+    {
+        // freeAssociatedObjects() has released the rectangles; there are no
+        // nodes or edges left to draw (Aksem #116).
+        minX = 0;
+        minY = 0;
+        maxX = 100;
+        maxY = 100;
+    }
+    else
+    {
+        minX -= 50;
+        minY -= 50;
+        maxX += 50;
+        maxY += 50;
+    }
 
     fprintf(fp, "<?xml version=\"1.0\" encoding=\"UTF-8\"?>\n");
     fprintf(fp, "<svg xmlns:inkscape=\"http://www.inkscape.org/namespaces/inkscape\" xmlns=\"http://www.w3.org/2000/svg\" width=\"100%%\" height=\"100%%\" viewBox=\"%g %g %g %g\">\n", minX, minY, maxX - minX, maxY - minY);
@@ -1457,13 +1469,16 @@ void ConstrainedFDLayout::outputInstanceToSVG(std::string instanceName)
         fprintf(fp, "    rs.push_back(rect);\n\n");
     }
 
-    for (size_t i = 0; i < n; ++i)
+    if (boundingBoxes.size() == n)
     {
-        for (size_t j =  i + 1; j < n; ++j)
+        for (size_t i = 0; i < n; ++i)
         {
-            if (G[i][j] == 1)
+            for (size_t j =  i + 1; j < n; ++j)
             {
-                fprintf(fp, "    es.push_back(std::make_pair(%lu, %lu));\n", i, j);
+                if (G[i][j] == 1)
+                {
+                    fprintf(fp, "    es.push_back(std::make_pair(%lu, %lu));\n", i, j);
+                }
             }
         }
     }
@@ -1529,18 +1544,21 @@ void ConstrainedFDLayout::outputInstanceToSVG(std::string instanceName)
 
     fprintf(fp, "<g inkscape:groupmode=\"layer\" "
             "inkscape:label=\"Edges\">\n");
-    for (size_t i = 0; i < n; ++i)
+    if (boundingBoxes.size() == n)
     {
-        for (size_t j =  i + 1; j < n; ++j)
+        for (size_t i = 0; i < n; ++i)
         {
-            if (G[i][j] == 1)
+            for (size_t j =  i + 1; j < n; ++j)
             {
-                fprintf(fp, "<path d=\"M %g %g L %g %g\" "
-                        "style=\"stroke-width: 1px; stroke: black;\" />\n",
-                        boundingBoxes[i]->getCentreX(),
-                        boundingBoxes[i]->getCentreY(),
-                        boundingBoxes[j]->getCentreX(),
-                        boundingBoxes[j]->getCentreY());
+                if (G[i][j] == 1)
+                {
+                    fprintf(fp, "<path d=\"M %g %g L %g %g\" "
+                            "style=\"stroke-width: 1px; stroke: black;\" />\n",
+                            boundingBoxes[i]->getCentreX(),
+                            boundingBoxes[i]->getCentreY(),
+                            boundingBoxes[j]->getCentreX(),
+                            boundingBoxes[j]->getCentreY());
+                }
             }
         }
     }

@@ -318,7 +318,7 @@ int main(void) {
     
     //alg.makeFeasible();
     alg.run();
-    //alg.outputInstanceToSVG("overlappingClusters01");
+    alg.outputInstanceToSVG("overlappingClusters01");
 
     for (size_t i = 0; i < unsatisfiableX.size(); ++i)
     {
@@ -329,5 +329,6 @@ int main(void) {
 	printf("%s\n", unsatisfiableY[i]->toString().c_str());
     }
     alg.freeAssociatedObjects();
+    alg.outputInstanceToSVG("overlappingClusters01_after_free");
     return (unsatisfiableX.empty() && unsatisfiableY.empty()) ? 0 : 1;
 };

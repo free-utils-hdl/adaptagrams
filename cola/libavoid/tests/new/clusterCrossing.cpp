@@ -55,10 +55,7 @@ TEST_P(ClusterWithCornerShapes, RouteGoesAround) {
             ConnEnd(Point(250, 150)));
     conn->setRoutingType(type);
     router.processTransaction();
-    const std::string name =
-            (type == ConnType_Orthogonal) ? "Orthogonal" : "PolyLine";
-    writeDiagramSvg(&router, IMAGE_OUTPUT_PATH
-            "output/ClusterWithCornerShapes_RouteGoesAround_" + name,
+    writeDiagramSvg(&router, testSvgPath(),
             "Expected: the route goes around the cluster (dashed blue): no "
             "segment of it enters the cluster.");
 
@@ -99,8 +96,7 @@ TEST_P(ClusterWithoutCornerShapes, Routes) {
     ConnRef *conn = new ConnRef(&router, ConnEnd(c.src), ConnEnd(c.dst));
     conn->setRoutingType(c.routingType);
     router.processTransaction();
-    writeDiagramSvg(&router, IMAGE_OUTPUT_PATH
-            "output/ClusterWithoutCornerShapes_Routes_" + c.name,
+    writeDiagramSvg(&router, testSvgPath(),
             "Expected: a valid route between its ends. Whether it goes "
             "around the cluster (dashed blue) isn't checked.");
 
@@ -205,8 +201,7 @@ TEST(ClusterWithoutCornerShapes, RoomBeyondACheckpointGivesAWayAround) {
     withCheckpoint->setRoutingCheckpoints({ Checkpoint(cp, ConnDirAll,
             ConnDirAll) });
     router.processTransaction();
-    const std::string path = IMAGE_OUTPUT_PATH
-            "output/ClusterWithoutCornerShapes_RoomBeyondACheckpointGivesAWayAround";
+    const std::string path = testSvgPath();
     const std::vector<SvgLabel> labels = { { Point(50, 120), "crossing" },
             { Point(400, 120), "withCheckpoint" } };
     writeDiagramSvg(&router, path + "-1", "withCheckpoint may leave its "

@@ -157,10 +157,7 @@ TEST_P(TransformConnectionPins, PinsFollowTheShape) {
             break;
     }
     router.processTransaction();
-    router.outputDiagramSVG(IMAGE_OUTPUT_PATH
-            "output/TransformConnectionPins_PinsFollowTheShape_" +
-            transformCaseName(::testing::TestParamInfo<TransformCase>(
-                    param, 0)));
+    writeTestSvg(&router);
 
     const Point innerExpected =
             transformed(Point(10, 5), param.transform, centre);

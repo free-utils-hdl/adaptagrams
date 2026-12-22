@@ -62,8 +62,7 @@ TEST_P(ShapeWithPins, ConnectorRoutesAroundIt) {
     ConnRef *conn = new ConnRef(&router, ConnEnd(Point(0, 100)),
             ConnEnd(Point(500, 100)));
     router.processTransaction();
-    router.outputDiagramSVG(IMAGE_OUTPUT_PATH
-            "output/ShapeWithPins_ConnectorRoutesAroundIt_" + p.name);
+    writeTestSvg(&router);
 
     const PolyLine& route = conn->displayRoute();
     EXPECT_TRUE(conn->hasValidRoute()) << routeToString(route);

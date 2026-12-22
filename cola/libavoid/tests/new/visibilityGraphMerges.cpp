@@ -58,8 +58,7 @@ TEST_F(VisibilityGraphMerges, BridgedFreeEndpointRoute) {
             ConnDirLeft | ConnDirRight);
 
     router->processTransaction();
-    router->outputDiagramSVG(IMAGE_OUTPUT_PATH
-            "output/VisibilityGraphMerges_BridgedFreeEndpointKeepsLaterSegment");
+    writeTestSvg(router);
 
     std::vector<Point> expected = { { 360, 220 }, { 406, 220 }, { 406, 270 },
             { 180, 270 }, { 180, 380 }, { 210, 380 } };
@@ -82,8 +81,7 @@ TEST_F(VisibilityGraphMerges, BridgedPinRoute) {
             ConnDirDown);
 
     router->processTransaction();
-    router->outputDiagramSVG(IMAGE_OUTPUT_PATH
-            "output/VisibilityGraphMerges_BridgedPinKeepsLaterSegment");
+    writeTestSvg(router);
 
     std::vector<Point> expected = { { 150, 100 }, { 130, 100 }, { 130, 180 },
             { 230, 180 }, { 230, 130 } };

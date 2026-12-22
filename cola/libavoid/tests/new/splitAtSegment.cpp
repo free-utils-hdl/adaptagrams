@@ -168,8 +168,6 @@ class SplitAtSegmentRoutingType : public ::testing::TestWithParam<ConnType> {
 
 TEST_P(SplitAtSegmentRoutingType, NewConnectorKeepsTheType) {
     const ConnType type = GetParam();
-    const std::string name = (type == ConnType_Orthogonal) ?
-            "Orthogonal" : "PolyLine";
     Router router(OrthogonalRouting | PolyLineRouting);
     Rectangle rect(Point(190, 190), Point(210, 210));
     ShapeRef *shape = new ShapeRef(&router, rect);
@@ -187,9 +185,7 @@ TEST_P(SplitAtSegmentRoutingType, NewConnectorKeepsTheType) {
     const Polygon& newRoute = newConn->displayRoute();
     ASSERT_GE(newRoute.size(), 2u);
 
-    writeDiagramSvg(&router, IMAGE_OUTPUT_PATH
-            "output/SplitAtSegmentRoutingType_NewConnectorKeepsTheType_"
-            + name,
+    writeDiagramSvg(&router, testSvgPath(),
             "Expected: newConn, from the junction to the shape, is routed "
             + std::string((type == ConnType_Orthogonal) ?
                 "orthogonally, like conn: no diagonal segment." :
@@ -294,9 +290,7 @@ TEST_P(SplitAtSegmentOrientation, JunctionKeepsTheSegmentOrientation) {
     LineReps markers;
     markers.push_back(LineRep{ segStart, segEnd });
     const std::string orientation = c.horizontal ? "horizontal" : "vertical";
-    writeDiagramSvg(&router, IMAGE_OUTPUT_PATH
-            "output/SplitAtSegmentOrientation_JunctionKeepsTheSegmentOrientation_"
-            + c.name,
+    writeDiagramSvg(&router, testSvgPath(),
             "Expected: the junction is in the middle of the split segment "
             "(red marker, segment " + std::to_string(c.segment) + " of the "
             "route before the split), and conn ends with, and newConn starts "

@@ -120,8 +120,7 @@ TEST_P(NudgeSharedPaths, RoutesConnectorsSharingPins) {
     };
 
     router->processTransaction();
-    router->outputDiagramSVG(IMAGE_OUTPUT_PATH "output/NudgeSharedPaths_RoutesConnectorsSharingPins_"
-            + nudgeParamsName(GetParam()));
+    writeTestSvg(router);
 
     for (ConnRef *conn : conns) {
         expectRouteAvoidsShapes(conn);

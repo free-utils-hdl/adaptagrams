@@ -800,7 +800,11 @@ public:
     //! This method can be called before or after run() or makeFeasible()
     //! have been called.
     //!
-    //! @param[in] filename  A string indicating the filename (without 
+    //! It may also be called after freeAssociatedObjects(): the released
+    //! rectangles and constraints are not accessed, and the SVG contains an
+    //! empty diagram (Aksem #116).
+    //!
+    //! @param[in] filename  A string indicating the filename (without
     //!                      extension) for the output file.  Defaults to
     //!                      "libcola-debug.svg" if no filename is given.
     //!

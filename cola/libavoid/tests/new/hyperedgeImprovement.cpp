@@ -60,8 +60,7 @@ TEST(HyperedgeImprovement, JunctionMovedOffAPinKeepsItsConnectors) {
     new ConnRef(&router, ConnEnd(junction), ConnEnd(s2, 1));
 
     router.processTransaction();
-    router.outputDiagramSVG(IMAGE_OUTPUT_PATH "output/HyperedgeImprovement_"
-            "JunctionMovedOffAPinKeepsItsConnectors");
+    writeTestSvg(&router);
 
     expectConnectorsMeetJunction(router, junction);
 }
@@ -92,8 +91,7 @@ TEST(HyperedgeImprovement, JunctionMovedOntoAPinKeepsItsConnectors) {
     new ConnRef(&router, ConnEnd(junction), ConnEnd(c, 1));
 
     router.processTransaction();
-    router.outputDiagramSVG(IMAGE_OUTPUT_PATH "output/HyperedgeImprovement_"
-            "JunctionMovedOntoAPinKeepsItsConnectors");
+    writeTestSvg(&router);
 
     expectConnectorsMeetJunction(router, junction);
 }

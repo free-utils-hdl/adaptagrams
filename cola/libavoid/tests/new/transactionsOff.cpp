@@ -20,7 +20,7 @@ TEST(TransactionsOff, ConnectorCreatedWithEndpointsIsRouted) {
     router.setTransactionUse(false);
     ConnRef *conn = new ConnRef(&router, ConnEnd(Point(0, 0)),
             ConnEnd(Point(300, 100)));
-    router.outputDiagramSVG("output/TransactionsOff_ConnectorCreatedWithEndpointsIsRouted");
+    writeTestSvg(&router);
 
     const PolyLine& route = conn->displayRoute();
     ASSERT_GE(route.size(), 2u);
@@ -57,7 +57,7 @@ TEST(TransactionsOff, HyperedgeImprovementCompletes) {
 
     router.setTransactionUse(false);
     router.processTransaction();
-    router.outputDiagramSVG("output/TransactionsOff_HyperedgeImprovementCompletes");
+    writeTestSvg(&router);
 
     for (ConnRef *conn : router.connRefs) {
         EXPECT_GE(conn->displayRoute().size(), 2u) << "connector "
@@ -100,7 +100,7 @@ TEST(TransactionsOff, ChangesMadeByCallbackAreProcessedAfterTransaction) {
 
     router.setTransactionUse(false);
     EXPECT_TRUE(router.processTransaction());
-    router.outputDiagramSVG("output/TransactionsOff_ChangesMadeByCallbackAreProcessedAfterTransaction");
+    writeTestSvg(&router);
 
     EXPECT_EQ(edit.calls, 2u);
     const PolyLine &route = conn->displayRoute();
@@ -122,7 +122,7 @@ TEST(TransactionsOff, JunctionsAndPinsConstructedWhileOff)
     JunctionRef *junction = new JunctionRef(&router, Point(200, 100));
     ConnRef *conn = new ConnRef(&router, ConnEnd(shape, 1),
             ConnEnd(junction));
-    router.outputDiagramSVG("output/TransactionsOff_JunctionsAndPinsConstructedWhileOff");
+    writeTestSvg(&router);
 
     const PolyLine &route = conn->displayRoute();
     ASSERT_GE(route.size(), 2u);
@@ -139,7 +139,7 @@ TEST(TransactionsOff, SetEndpointsProcessesBothEndsTogether)
     conn->setCallback(editInsideCallback, &edit);
 
     conn->setEndpoints(ConnEnd(Point(0, 0)), ConnEnd(Point(200, 100)));
-    router.outputDiagramSVG("output/TransactionsOff_SetEndpointsProcessesBothEndsTogether");
+    writeTestSvg(&router);
 
     // One transaction routed the complete connector; the callback then
     // changed the destination once, which was processed after it.

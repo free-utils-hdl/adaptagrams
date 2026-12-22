@@ -57,7 +57,7 @@ TEST_F(HasValidRoute, TrueForUnobstructedPath) {
     ConnRef *conn = connectShapes(left, right);
 
     router->processTransaction();
-    router->outputDiagramSVG(IMAGE_OUTPUT_PATH "output/HasValidRoute_TrueForUnobstructedPath");
+    writeTestSvg(router);
 
     EXPECT_TRUE(conn->hasValidRoute());
 }
@@ -71,7 +71,7 @@ TEST_F(HasValidRoute, TrueWhenObstacleAvoidable) {
     ConnRef *conn = connectShapes(left, right);
 
     router->processTransaction();
-    router->outputDiagramSVG(IMAGE_OUTPUT_PATH "output/HasValidRoute_TrueWhenObstacleAvoidable");
+    writeTestSvg(router);
 
     EXPECT_TRUE(conn->hasValidRoute());
 }
@@ -100,7 +100,7 @@ TEST_F(HasValidRoute, FalseWhenPinDirectionsPreventRouting) {
     ConnRef *conn = new ConnRef(router, srcEnd, dstEnd);
 
     router->processTransaction();
-    router->outputDiagramSVG(IMAGE_OUTPUT_PATH "output/HasValidRoute_FalseWhenPinDirectionsPreventRouting");
+    writeTestSvg(router);
 
     EXPECT_FALSE(conn->hasValidRoute());
 }
@@ -113,7 +113,7 @@ TEST_F(HasValidRoute, NoCrossingObstaclesForUnobstructedPath) {
     ConnRef *conn = connectShapes(left, right);
 
     router->processTransaction();
-    router->outputDiagramSVG(IMAGE_OUTPUT_PATH "output/HasValidRoute_NoCrossingObstaclesForUnobstructedPath");
+    writeTestSvg(router);
 
     EXPECT_FALSE(conn->hasCrossingObstacles());
 }
@@ -126,7 +126,7 @@ TEST_F(HasValidRoute, NoCrossingObstaclesWhenAvoidable) {
     ConnRef *conn = connectShapes(left, right);
 
     router->processTransaction();
-    router->outputDiagramSVG(IMAGE_OUTPUT_PATH "output/HasValidRoute_NoCrossingObstaclesWhenAvoidable");
+    writeTestSvg(router);
 
     EXPECT_FALSE(conn->hasCrossingObstacles());
 }
@@ -141,7 +141,7 @@ TEST_F(HasValidRoute, CrossingObstaclesWhenShapeEnclosed) {
     ConnRef *conn = connectShapes(inner, outside);
 
     router->processTransaction();
-    router->outputDiagramSVG(IMAGE_OUTPUT_PATH "output/HasValidRoute_CrossingObstaclesWhenShapeEnclosed");
+    writeTestSvg(router);
 
     EXPECT_TRUE(conn->hasCrossingObstacles());
 }
@@ -154,7 +154,7 @@ TEST_F(HasValidRoute, CrossingObstaclesWhenDestinationEnclosed) {
     ConnRef *conn = connectShapes(outside, inner);
 
     router->processTransaction();
-    router->outputDiagramSVG(IMAGE_OUTPUT_PATH "output/HasValidRoute_CrossingObstaclesWhenDestinationEnclosed");
+    writeTestSvg(router);
 
     EXPECT_TRUE(conn->hasCrossingObstacles());
 }
@@ -167,12 +167,12 @@ TEST_F(HasValidRoute, NoCrossingObstaclesAfterEnclosingRemoved) {
     ConnRef *conn = connectShapes(inner, outside);
 
     router->processTransaction();
-    router->outputDiagramSVG(IMAGE_OUTPUT_PATH "output/HasValidRoute_NoCrossingObstaclesAfterEnclosingRemoved-1");
+    writeTestSvg(router, "-1");
     EXPECT_TRUE(conn->hasCrossingObstacles());
 
     router->deleteShape(enclosing);
     router->processTransaction();
-    router->outputDiagramSVG(IMAGE_OUTPUT_PATH "output/HasValidRoute_NoCrossingObstaclesAfterEnclosingRemoved-2");
+    writeTestSvg(router, "-2");
 
     EXPECT_FALSE(conn->hasCrossingObstacles());
 }
@@ -190,7 +190,7 @@ TEST_F(HasValidRoute, MultipleConnectorsCrossingIndependent) {
     ConnRef *freeConn = connectShapes(freeLeft, freeRight);
 
     router->processTransaction();
-    router->outputDiagramSVG(IMAGE_OUTPUT_PATH "output/HasValidRoute_MultipleConnectorsCrossingIndependent");
+    writeTestSvg(router);
 
     EXPECT_TRUE(crossingConn->hasCrossingObstacles());
     EXPECT_FALSE(freeConn->hasCrossingObstacles());
@@ -366,8 +366,7 @@ TEST(HyperedgeRerouterRouteState, NewConnectorsReportTheirRoute) {
     size_t index =
             router.hyperedgeRerouter()->registerHyperedgeForRerouting(terminals);
     router.processTransaction();
-    router.outputDiagramSVG(IMAGE_OUTPUT_PATH
-            "output/HyperedgeRerouterRouteState_NewConnectorsReportTheirRoute");
+    writeTestSvg(&router);
 
     const Box outerBox = outer->polygon().offsetBoundingBox(0);
     HyperedgeNewAndDeletedObjectLists lists =
@@ -458,8 +457,7 @@ TEST_P(OrthogonalFallbackRoute, IsOrthogonal) {
             new ConnRef(&router, inside, outside) :
             new ConnRef(&router, outside, inside);
     router.processTransaction();
-    router.outputDiagramSVG(IMAGE_OUTPUT_PATH
-            "output/OrthogonalFallbackRoute_IsOrthogonal_" + param.name);
+    writeTestSvg(&router);
 
     EXPECT_FALSE(conn->hasValidRoute());
     const Polygon& route = conn->displayRoute();

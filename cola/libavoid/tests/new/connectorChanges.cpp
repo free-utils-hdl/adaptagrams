@@ -51,7 +51,7 @@ TEST_F(ConnectorChangesRouter, RoutesAreUpdatedAfterDeletingConnector) {
     router->deleteConnector(rightToLeftConn);
     router->processTransaction();
 
-    router->outputDiagramSVG(IMAGE_OUTPUT_PATH "output/ConnectorChangesRouter_RoutesAreUpdatedAfterDeletingConnector");
+    writeTestSvg(router);
 
     std::vector<Point> expectedleftToRight = { {200, 200}, {500, 200} };
     EXPECT_THAT(leftToMiddleConn, IsEqualToRoute(expectedleftToRight));

@@ -175,6 +175,27 @@ void writeDiagramSvg(Router *router, const std::string& path,
         const std::string& note, const std::vector<SvgLabel>& labels = {},
         LineReps *markers = nullptr);
 
+// Returns the SVG base path (without ".svg") for the currently running gtest
+// test: IMAGE_OUTPUT_PATH "output/<suite>_<test><suffix>".  The full gtest
+// name is used, so the instantiation prefix and parameter name of a
+// parameterized test are part of the name; each '/' is replaced by '_' so the
+// path is a single file name.  Test SVG names are never typed by hand: a test
+// renamed or re-instantiated writes its SVG under the new name.
+std::string testSvgPath(const std::string& suffix = "");
+
+// Writes `router`'s diagram to testSvgPath(suffix) + ".svg" (an empty suffix
+// by default; multi-step tests pass "-1", "-2", ...).  Fails the current test
+// if the file cannot be read back, since outputDiagramSVG() silently ignores
+// a failed fopen().
+void writeTestSvg(Router *router, const std::string& suffix = "");
+
+// Like writeTestSvg(), with the notes/labels/markers of writeDiagramSvg(),
+// named after the currently running test.  A test writing several diagrams
+// passes a suffix ("-1", "-2", ...).
+void writeTestDiagramSvg(Router *router, const std::string& note,
+        LineReps *markers = nullptr, const std::string& suffix = "",
+        const std::vector<SvgLabel>& labels = {});
+
 // Adds to `markers` an arrow for each side of the checkpoint `cp` in
 // `arrival`, from that side into `cp`, and for each side in `departure`,
 // from `cp` out towards that side: the ways a route has to go through it.

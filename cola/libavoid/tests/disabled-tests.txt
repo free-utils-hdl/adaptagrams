@@ -1,0 +1,6 @@
+# Signatures of disabled GoogleTest tests (used by tools/run-disabled-tests.sh).
+# Generated from a Debug sanitizer build (ADAPTAGRAMS_SANITIZE=ON,
+# AVOID_PROFILE=ON) with: tools/run-disabled-tests.sh --update BUILD_DIR
+# Format (tab-separated): test name<TAB>status<TAB>signature
+Penalties/PinChoiceCrossings.FewestCrossings/100	FAIL	pinChoiceCrossings.cpp: Expected: (properCrossings(conns)) <= (1)
+Penalties/PinChoiceCrossings.FewestCrossings/10	FAIL	pinChoiceCrossings.cpp: Expected: (properCrossings(conns)) <= (1)

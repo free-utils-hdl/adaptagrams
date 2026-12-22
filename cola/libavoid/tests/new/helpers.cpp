@@ -439,6 +439,49 @@ std::string numberToString(double value)
 
 }  // namespace
 
+std::string testSvgPath(const std::string& suffix)
+{
+    const ::testing::TestInfo *info =
+            ::testing::UnitTest::GetInstance()->current_test_info();
+    std::string name;
+    if (info != nullptr)
+    {
+        name = std::string(info->test_suite_name()) + "_" + info->name();
+    }
+    else
+    {
+        name = "unknown_test";
+    }
+    name += suffix;
+    std::replace(name.begin(), name.end(), '/', '_');
+    return std::string(IMAGE_OUTPUT_PATH "output/") + name;
+}
+
+
+void writeTestSvg(Router *router, const std::string& suffix)
+{
+    const std::string path = testSvgPath(suffix);
+    const std::string file = path + ".svg";
+    // Remove a previous run's file first so a failed fopen() cannot be
+    // mistaken for a successful write of an old file.
+    std::remove(file.c_str());
+    router->outputDiagramSVG(path);
+    std::ifstream in(file);
+    if (!in)
+    {
+        ADD_FAILURE() << "Can't read " << file;
+    }
+}
+
+
+void writeTestDiagramSvg(Router *router, const std::string& note,
+        LineReps *markers, const std::string& suffix,
+        const std::vector<SvgLabel>& labels)
+{
+    writeDiagramSvg(router, testSvgPath(suffix), note, labels, markers);
+}
+
+
 void writeDiagramSvg(Router *router, const std::string& path,
         const std::string& note, const std::vector<SvgLabel>& labels,
         LineReps *markers)

@@ -71,8 +71,7 @@ TEST_P(FixedRouteCrossed, KeepsItsRoute) {
             ConnEnd(Point(-250, 25)));
     crossing->setRoutingType(param.connType);
     router.processTransaction();
-    router.outputDiagramSVG(IMAGE_OUTPUT_PATH
-            "output/FixedRouteCrossed_KeepsItsRoute_" + param.name);
+    writeTestSvg(&router);
 
     EXPECT_TRUE(fixed->hasFixedRoute());
     EXPECT_TRUE(routesEqual(fixed->displayRoute(), given))

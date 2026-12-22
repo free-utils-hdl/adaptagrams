@@ -44,8 +44,7 @@ TEST_P(NudgingRoutePairs, ChannelSharedWithAnEndSegment) {
     router->processTransaction();
     const std::string name =
             (GetParam() == SharedSegment::Last) ? "Last" : "First";
-    router->outputDiagramSVG(IMAGE_OUTPUT_PATH
-            "output/NudgingRoutePairs_ChannelSharedWithAnEndSegment_" + name);
+    writeTestSvg(router);
 
     const Polygon& longPath = longRoute->displayRoute();
     // The scene is the one described: the long route's segment along the
