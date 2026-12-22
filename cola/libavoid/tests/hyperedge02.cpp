@@ -1,4 +1,5 @@
 #include "libavoid/libavoid.h"
+#include "oldroutechecks.h"
 using namespace Avoid;
 int main(void) {
     ConnEndList hyperedgeTerminals;
@@ -93,7 +94,9 @@ int main(void) {
     hyperedgeRerouter->registerHyperedgeForRerouting(hyperedgeTerminals);
 
     router->processTransaction();
+    OldRouteChecks::check(router, __FILE__, "output");
     router->outputDiagram(IMAGE_OUTPUT_PATH "output/hyperedge02");
+    OldRouteChecks::check(router, __FILE__, "final");
     delete router;
     return 0;
 };

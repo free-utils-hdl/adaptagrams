@@ -23,6 +23,7 @@
 */
 
 #include "libavoid/libavoid.h"
+#include "oldroutechecks.h"
 
 // Regression test to catch a bug where moving detaching a connected 
 // endpoint that was scheduled to move would result in a double free.
@@ -47,6 +48,7 @@ int main(void)
     Avoid::ConnRef *connRef = new Avoid::ConnRef(router, srcPt, dstPt);
     // Force inital callback:
     router->processTransaction();
+    OldRouteChecks::check(router, __FILE__, "output");
     router->outputDiagram(IMAGE_OUTPUT_PATH "output/connendmove-1");
 
     Avoid::Point dstPt2(20, 20);
@@ -54,6 +56,7 @@ int main(void)
     router->moveShape(shapeRef1, 0.5, 0);
 
     router->processTransaction();
+    OldRouteChecks::check(router, __FILE__, "output");
     router->outputDiagram(IMAGE_OUTPUT_PATH "output/connendmove-2");
 
     srcPt.x += 0.5;
@@ -77,8 +80,10 @@ int main(void)
     router->moveShape(shapeRef2, 0, 0.5);
     
     router->processTransaction();
+    OldRouteChecks::check(router, __FILE__, "output");
     router->outputDiagram(IMAGE_OUTPUT_PATH "output/connendmove-3");
 
+    OldRouteChecks::check(router, __FILE__, "final");
     delete router;
     return 0;
 }

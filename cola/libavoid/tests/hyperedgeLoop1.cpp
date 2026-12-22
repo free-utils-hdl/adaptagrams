@@ -1,6 +1,7 @@
 // THis is a regression test for an infinite loop in the hyperedge improvement.
 
 #include "libavoid/libavoid.h"
+#include "oldroutechecks.h"
 #include <sstream>
 using namespace Avoid;
 
@@ -53,6 +54,7 @@ void test()
 	Avoid::ConnRef * conn199495942 = new Avoid::ConnRef(router1, end1, end2);
 	router1->processTransaction();
 
+	OldRouteChecks::check(router1, __FILE__, "output");
 	router1->outputDiagram(IMAGE_OUTPUT_PATH "output/hyperedgeLoop1-1");
 	end1 = Avoid::ConnEnd(shape147006780, 2);
 	end2 = Avoid::ConnEnd(junction228834480);
@@ -60,6 +62,7 @@ void test()
 	conn8326760->makePathInvalid();
 	router1->processTransaction(); // infinite
 
+	OldRouteChecks::check(router1, __FILE__, "output");
 	router1->outputDiagram(IMAGE_OUTPUT_PATH "output/hyperedgeLoop1-2");
 	router1->deleteShape(shape147006780);
 	shape147006780 = nullptr;
@@ -77,6 +80,7 @@ void test()
 	conn8326760 = nullptr;
 	router1->processTransaction();
 
+	OldRouteChecks::check(router1, __FILE__, "final");
 	delete router1;
 }
 

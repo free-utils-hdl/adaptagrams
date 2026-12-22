@@ -1,6 +1,7 @@
 // Based on constructInterleavedCrash bug report.
 //
 #include "libavoid/libavoid.h"
+#include "oldroutechecks.h"
 #include <sstream>
 
 void test()
@@ -181,6 +182,7 @@ void test()
 	router0->processTransaction();
 
 	newanddeletedobjects_0 = router0->newAndDeletedObjectListsFromHyperedgeImprovement();
+	OldRouteChecks::check(router0, __FILE__, "output");
 	router0->outputDiagram(IMAGE_OUTPUT_PATH "output/treeRootCrash02-1");
 	end2_0 = Avoid::ConnEnd(junction0_144230940);
 	conn0_61425638->setDestEndpoint(end2_0);
@@ -231,8 +233,10 @@ void test()
 	router0->processTransaction();
 
 	newanddeletedobjects_0 = router0->newAndDeletedObjectListsFromHyperedgeImprovement();
+	OldRouteChecks::check(router0, __FILE__, "output");
 	router0->outputDiagram(IMAGE_OUTPUT_PATH "output/treeRootCrash02-2");
 
+	OldRouteChecks::check(router0, __FILE__, "final");
 	delete router0;
 }
 

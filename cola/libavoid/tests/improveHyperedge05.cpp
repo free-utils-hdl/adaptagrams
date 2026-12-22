@@ -1,4 +1,5 @@
 #include "libavoid/libavoid.h"
+#include "oldroutechecks.h"
 #include <sstream>
 using namespace Avoid;
 
@@ -7,6 +8,7 @@ void outputDiagram(Avoid::Router * router)
 	static int counter = 0;
 	std::ostringstream os;
 	os << "output/improveHyperedge05-" << (++counter);
+	OldRouteChecks::check(router, __FILE__, "output");
 	router->outputDiagram(os.str());
 }
 
@@ -127,6 +129,7 @@ void test()
 	router0->processTransaction();
 	
 	outputDiagram(router0);
+	OldRouteChecks::check(router0, __FILE__, "final");
 	delete router0;
 	return;
 /*

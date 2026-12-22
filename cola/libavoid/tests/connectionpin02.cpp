@@ -22,6 +22,7 @@
 */
 
 #include "libavoid/libavoid.h"
+#include "oldroutechecks.h"
 #include "libavoid/connectionpin.h"
 
 // A testcase to check the functionality for connection pins.
@@ -65,17 +66,20 @@ int main(void)
     new Avoid::ConnRef(router, srcEnd, dstEnd);
 
     router->processTransaction();
+    OldRouteChecks::check(router, __FILE__, "output");
     router->outputDiagram(IMAGE_OUTPUT_PATH "output/connectionpin02-1");
 
     router->moveShape(shapeRef1, 0, 90);
     router->moveShape(shapeRef2, 0, -90);
 
     router->processTransaction();
+    OldRouteChecks::check(router, __FILE__, "output");
     router->outputDiagram(IMAGE_OUTPUT_PATH "output/connectionpin02-2");
     
     router->moveShape(shapeRef3, 0, -60);
 
     router->processTransaction();
+    OldRouteChecks::check(router, __FILE__, "output");
     router->outputDiagram(IMAGE_OUTPUT_PATH "output/connectionpin02-3");
     
     shapeRef3->transformConnectionPinPositions(Avoid::TransformationType_CW90);
@@ -89,24 +93,30 @@ int main(void)
     */
     
     router->processTransaction();
+    OldRouteChecks::check(router, __FILE__, "output");
     router->outputDiagram(IMAGE_OUTPUT_PATH "output/connectionpin02-4");
     
     shapeRef3->transformConnectionPinPositions(Avoid::TransformationType_CW180);
     router->processTransaction();
+    OldRouteChecks::check(router, __FILE__, "output");
     router->outputDiagram(IMAGE_OUTPUT_PATH "output/connectionpin02-5");
 
     shapeRef3->transformConnectionPinPositions(Avoid::TransformationType_CW270);
     router->processTransaction();
+    OldRouteChecks::check(router, __FILE__, "output");
     router->outputDiagram(IMAGE_OUTPUT_PATH "output/connectionpin02-6");
 
     shapeRef3->transformConnectionPinPositions(Avoid::TransformationType_FlipX);
     router->processTransaction();
+    OldRouteChecks::check(router, __FILE__, "output");
     router->outputDiagram(IMAGE_OUTPUT_PATH "output/connectionpin02-7");
 
     shapeRef3->transformConnectionPinPositions(Avoid::TransformationType_FlipY);
     router->processTransaction();
+    OldRouteChecks::check(router, __FILE__, "output");
     router->outputDiagram(IMAGE_OUTPUT_PATH "output/connectionpin02-8");
 
+    OldRouteChecks::check(router, __FILE__, "final");
     delete router;
     return 0;
 }

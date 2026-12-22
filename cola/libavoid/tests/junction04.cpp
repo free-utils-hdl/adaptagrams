@@ -22,6 +22,7 @@
 */
 
 #include "libavoid/libavoid.h"
+#include "oldroutechecks.h"
 
 // Another testcase to check the functionality for connection pins.
 
@@ -62,6 +63,7 @@ int main(void)
     Avoid::ConnRef *conn1= new Avoid::ConnRef(router, srcEnd, dstEnd);
     
     router->processTransaction();
+    OldRouteChecks::check(router, __FILE__, "output");
     router->outputDiagram(IMAGE_OUTPUT_PATH "output/junction04-1");
 
     // Split the connector on its second segment and add a junction point.
@@ -69,6 +71,7 @@ int main(void)
             conn1->splitAtSegment(2);
 
     router->processTransaction();
+    OldRouteChecks::check(router, __FILE__, "output");
     router->outputDiagram(IMAGE_OUTPUT_PATH "output/junction04-2");
 
     // Create a connector from the centre of shape 5 that connects to 
@@ -78,6 +81,7 @@ int main(void)
     new Avoid::ConnRef(router, srcEnd3, dstEnd3);
 
     router->processTransaction();
+    OldRouteChecks::check(router, __FILE__, "output");
     router->outputDiagram(IMAGE_OUTPUT_PATH "output/junction04-3");
 
     // Delete one half of the original connector, up to the junction.
@@ -85,15 +89,18 @@ int main(void)
     conn1 = nullptr;
 
     router->processTransaction();
+    OldRouteChecks::check(router, __FILE__, "output");
     router->outputDiagram(IMAGE_OUTPUT_PATH "output/junction04-4");
     
     // The junction just has two connector now, so merge these into one.
     newObjs.first->removeJunctionAndMergeConnectors();
     router->processTransaction();
+    OldRouteChecks::check(router, __FILE__, "output");
     router->outputDiagram(IMAGE_OUTPUT_PATH "output/junction04-5");
     
     router->processTransaction();
 
+    OldRouteChecks::check(router, __FILE__, "final");
     delete router;
     return 0;
 }
