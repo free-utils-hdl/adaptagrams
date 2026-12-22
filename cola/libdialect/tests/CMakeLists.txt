@@ -141,6 +141,7 @@ add_dialect_test(NAME holaTreeRankSep SOURCES holaTreeRankSep.cpp)
 add_dialect_test(NAME holaSingleLine SOURCES holaSingleLine.cpp)
 add_dialect_test(NAME holaSparseExpansion SOURCES holaSparseExpansion.cpp)
 add_dialect_test(NAME holaRepeatedLayout SOURCES holaRepeatedLayout.cpp)
+add_dialect_test(NAME nodePlacement01 SOURCES nodePlacement01.cpp)
 
 # Heap-layout determinism test for Aksem #105: build the executable and drive
 # it twice with ARENA=asc and ARENA=desc, comparing the output in a CMake

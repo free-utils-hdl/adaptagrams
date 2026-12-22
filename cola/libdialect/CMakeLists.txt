@@ -15,6 +15,7 @@ set(LIB_SOURCES
     nearalign.cpp
     nexes.cpp
     nodeconfig.cpp
+    nodeplacement.cpp
     nodes.cpp
     ortho.cpp
     peeling.cpp
@@ -41,6 +42,7 @@ set(LIB_HEADERS
     logging.h
     nearalign.h
     nodeconfig.h
+    nodeplacement.h
     opts.h
     ortho.h
     peeling.h
