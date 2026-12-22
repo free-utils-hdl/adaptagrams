@@ -26,9 +26,16 @@ using namespace Avoid;
 class PinChoiceCrossings : public ::testing::TestWithParam<double> {
 };
 
-TEST_P(PinChoiceCrossings, FewestCrossings) {
-    const double penalty = GetParam();
-    Router router(OrthogonalRouting);
+struct PinChoiceScene {
+    ShapeRef *s1;
+    ShapeRef *s2;
+    ShapeRef *s3;
+    ShapeRef *s6;
+    std::vector<ConnRef *> conns;
+};
+
+PinChoiceScene buildPinChoiceScene(Router &router, const double penalty,
+        const bool choosePins, const double limit = 16.0) {
     router.setRoutingParameter(segmentPenalty, 10);
     router.setRoutingParameter(anglePenalty, 0);
     router.setRoutingParameter(crossingPenalty, penalty);
@@ -47,6 +54,8 @@ TEST_P(PinChoiceCrossings, FewestCrossings) {
     router.setRoutingOption(nudgeOrthogonalTouchingColinearSegments, false);
     router.setRoutingOption(performUnifyingNudgingPreprocessingStep, true);
     router.setRoutingOption(nudgeSharedPathsWithCommonEndPoint, true);
+    router.setRoutingOption(choosePinsByCrossingCount, choosePins);
+    router.setRoutingParameter(pinChoiceConnectorLimit, limit);
 
     Rectangle r1(Point(0, 0), Point(100, 50));
     Rectangle r2(Point(0, 100), Point(100, 150));
@@ -73,14 +82,21 @@ TEST_P(PinChoiceCrossings, FewestCrossings) {
     {
         conn->setRoutingType(ConnType_Orthogonal);
     }
+    return PinChoiceScene{ s1, s2, s3, s6, conns };
+}
+
+TEST_P(PinChoiceCrossings, FewestCrossings) {
+    Router router(OrthogonalRouting);
+    PinChoiceScene scene = buildPinChoiceScene(router, GetParam(), true);
     router.processTransaction();
     writeDiagramSvg(&router, testSvgPath(),
             "Expected: at most 1 crossing; no route passes left of s1 and "
             "s2.\nConnectors: s1-s3, s2-s3, s1-s6, s2-s6.",
-            { { s1, "s1" }, { s2, "s2" }, { s3, "s3" }, { s6, "s6" } });
+            { { scene.s1, "s1" }, { scene.s2, "s2" },
+              { scene.s3, "s3" }, { scene.s6, "s6" } });
 
     std::string routes;
-    for (ConnRef *conn : conns)
+    for (ConnRef *conn : scene.conns)
     {
         routes += routeToString(conn->displayRoute()) + "\n";
         EXPECT_TRUE(conn->hasValidRoute());
@@ -89,13 +105,37 @@ TEST_P(PinChoiceCrossings, FewestCrossings) {
             EXPECT_GE(p.x, 0) << "route goes round the left of s1 and s2";
         }
     }
-    EXPECT_LE(properCrossings(conns), 1) << routes;
+    EXPECT_LE(properCrossings(scene.conns), 1) << routes;
+    // The two connectors into s6 must still use two distinct exclusive pins.
+    const Point s6End1 = scene.conns[2]->displayRoute().ps.back();
+    const Point s6End2 = scene.conns[3]->displayRoute().ps.back();
+    EXPECT_NE(s6End1.y, s6End2.y)
+            << "two connectors share one exclusive pin of s6";
 }
 
-// The scene of https://github.com/Aksem/adaptagrams/issues/108. The connectors
-// are rerouted one at a time, and each has to see the crossings at the last
-// step to each pin: if they aren't counted there, the connectors to s6 take the
-// pins that make the routes cross twice.
+TEST(PinChoiceCrossings, OptionOffKeepsSequentialPins) {
+    Router router(OrthogonalRouting);
+    PinChoiceScene scene = buildPinChoiceScene(router, 100.0, false);
+    router.processTransaction();
+    // The default sequential pin assignment already reaches the single
+    // crossing that is achievable here; pin choice stays off.
+    EXPECT_EQ(properCrossings(scene.conns), 1);
+}
+
+TEST(PinChoiceCrossings, LimitZeroDisablesExclusiveSwaps) {
+    Router router(OrthogonalRouting);
+    PinChoiceScene scene = buildPinChoiceScene(router, 100.0, true, 0.0);
+    router.processTransaction();
+    // A zero limit disables the whole pass, leaving the same sequential
+    // one-crossing assignment as with the option off.
+    EXPECT_EQ(properCrossings(scene.conns), 1);
+}
+
+// The scene of https://github.com/Aksem/adaptagrams/issues/108. It uses
+// exclusive pins on s3 and s6.  With the endpoint-penalty routing baseline
+// now in place the sequential assignment already reaches the single achievable
+// crossing, so these cases guard the opt-in option, the connector limit and
+// the distinct exclusive-pin invariant rather than a 2-to-1 swap.
 INSTANTIATE_TEST_SUITE_P(Penalties, PinChoiceCrossings,
         ::testing::Values(10.0, 100.0),
         [](const ::testing::TestParamInfo<double>& info) {
