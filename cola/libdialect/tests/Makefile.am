@@ -19,7 +19,7 @@ check_PROGRAMS = \
   partition01 peel planarise01 planarise02 projseq01 readconstraints \
   rotate01 rotate02 rotate03 rotate04 routing01 sep_matrix_iter solidify symmtree \
   tglf01 treeboxes01 treeplacement01 treeplacement02 treeplacement03 trees trees2 vpsc01 \
-  holaNodeEdges holaComponents holaHeapDeterminism
+  holaNodeEdges holaComponents holaHeapDeterminism nodePlacement01
 
 # Tests that take a few minutes each, so they are not part of "make check":
 #
@@ -112,6 +112,7 @@ vpsc01_SOURCES = vpsc01.cpp
 holaNodeEdges_SOURCES = holaNodeEdges.cpp
 holaComponents_SOURCES = holaComponents.cpp
 holaHeapDeterminism_SOURCES = holaHeapDeterminism.cpp
+nodePlacement01_SOURCES = nodePlacement01.cpp
 holasbgn01_SOURCES = holasbgn01.cpp
 holasbgn02_SOURCES = holasbgn02.cpp
 holametro01_SOURCES = holametro01.cpp

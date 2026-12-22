@@ -37,6 +37,7 @@
 
 #include "libdialect/aca.h"
 #include "libdialect/hola.h"
+#include "libdialect/nodeplacement.h"
 
 #endif
 

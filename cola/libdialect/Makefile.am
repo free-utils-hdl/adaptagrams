@@ -40,6 +40,8 @@ libdialect_la_SOURCES = \
     nexes.cpp \
     nodeconfig.cpp \
     nodeconfig.h \
+    nodeplacement.cpp \
+    nodeplacement.h \
     nodes.cpp \
     opts.h \
     ortho.cpp \
@@ -75,6 +77,7 @@ libdialectinclude_HEADERS = \
     logging.h \
     nearalign.h \
     nodeconfig.h \
+    nodeplacement.h \
     opts.h \
     ortho.h \
     peeling.h \
