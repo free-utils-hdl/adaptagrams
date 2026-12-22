@@ -178,6 +178,7 @@ set(NEW_TEST_CASES
     checkpointReroute
     clusterCrossing
     clusterLifetime
+    clusterReferenceContract
     connectionPinCost
     connectorChanges
     containsUpdates
