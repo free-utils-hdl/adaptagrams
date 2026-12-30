@@ -71,9 +71,9 @@ class UnsignedPair
         {
             COLA_ASSERT(ind1 != ind2);
             // Assign the lesser value to m_index1.
-            m_index1 = (ind1 < ind2) ? ind1 : ind2;
+            m_index1 = static_cast<unsigned short>((ind1 < ind2) ? ind1 : ind2);
             // Assign the greater value to m_index2.
-            m_index2 = (ind1 > ind2) ? ind1 : ind2;
+            m_index2 = static_cast<unsigned short>((ind1 > ind2) ? ind1 : ind2);
         }
 
         bool operator<(const UnsignedPair& rhs) const
@@ -234,6 +234,7 @@ class NudgingShiftSegment : public ShiftSegment
 
         void updatePositionsFromSolver(const bool justUnifying)
         {
+            (void) justUnifying; // otherwise used only with DEBUGHANDLER
             if (fixed)
             {
                 return;
@@ -259,7 +260,8 @@ class NudgingShiftSegment : public ShiftSegment
             if (!justUnifying && connRef->router()->debugHandler())
             {
                 connRef->router()->debugHandler()->updateConnectorRoute(
-                        connRef, indexes[0], indexes[indexes.size() - 1]);
+                        connRef, static_cast<int>(indexes[0]),
+                        static_cast<int>(indexes[indexes.size() - 1]));
             }
 #endif
         }
@@ -412,7 +414,7 @@ class NudgingShiftSegment : public ShiftSegment
 
                     size_t altDim = (dim + 1) % 2;
                     double space = fabs(lowPoint()[dim] - rhs->lowPoint()[dim]);
-                    double touchPos;
+                    double touchPos = 0.0;
                     bool couldTouch = false;
                     if (lowPoint()[altDim] == rhs->highPoint()[altDim])
                     {
@@ -1212,6 +1214,7 @@ public:
 
     VertSet vertInfs;
     BreakpointSet breakPoints;
+    LineSegment(LineSegment const &) = default;
 private:
     // MSVC wants to generate the assignment operator and the default
     // constructor, but fails.  Therefore we declare them private and
@@ -1763,7 +1766,7 @@ extern void generateStaticOrthogonalVisGraph(Router *router)
     if (router->debugHandler())
     {
         std::vector<Box> obstacleBoxes;
-        ObstacleList::iterator obstacleIt = router->m_obstacles.begin();
+        obstacleIt = router->m_obstacles.begin();
         for (unsigned i = 0; i < n; i++)
         {
             Obstacle *obstacle = *obstacleIt;
@@ -3150,8 +3153,6 @@ void ImproveOrthogonalRoutes::buildOrthogonalNudgingOrderInfo(void)
     // Simplify routes.
     simplifyOrthogonalRoutes();
 
-    int crossingsN = 0;
-
     bool buildSharedPathInfo = false;
     if (!m_router->routingOption(Avoid::nudgeSharedPathsWithCommonEndPoint) &&
             m_shared_path_connectors_with_common_endpoints.empty())
@@ -3219,7 +3220,6 @@ void ImproveOrthogonalRoutes::buildOrthogonalNudgingOrderInfo(void)
 
             Avoid::Polygon& route = connRoutes[ind1];
             Avoid::Polygon& route2 = connRoutes[ind2];
-            int crossings = 0;
             unsigned int crossingFlags = 0;
             ConnectorCrossings cross(route2, true, route, conn2, conn);
             cross.pointOrders = &m_point_orders;
@@ -3228,14 +3228,8 @@ void ImproveOrthogonalRoutes::buildOrthogonalNudgingOrderInfo(void)
                 const bool finalSegment = ((i + 1) == route.size());
                 cross.countForSegment(i, finalSegment);
 
-                crossings += cross.crossingCount;
                 crossingFlags |= cross.crossingFlags;
             }
-            if (crossings > 0)
-            {
-                crossingsN += crossings;
-            }
-
             if (buildSharedPathInfo &&
                     (crossingFlags & CROSSING_SHARES_PATH_AT_END))
             {

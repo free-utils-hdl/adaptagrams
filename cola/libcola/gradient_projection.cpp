@@ -118,7 +118,7 @@ GradientProjection::GradientProjection(
         clusterHierarchy->createVars(k,*rs,vars);
     }
     */
-    numStaticVars=vars.size();
+    numStaticVars=static_cast<unsigned>(vars.size());
     //solver=setupVPSC();
 }
 static inline double dotProd(valarray<double> const & a, valarray<double> const & b) {
@@ -200,13 +200,13 @@ double GradientProjection::computeStepSize(
     return numerator/(2.*denominator);
 }
 
-bool GradientProjection::runSolver(valarray<double> & result) {
+bool GradientProjection::runSolver(valarray<double> & resultVec) {
     bool activeConstraints = false;
     switch(solveWithMosek) {
         case Off:
             activeConstraints = solver->satisfy();
             for (unsigned i=0;i<vars.size();i++) {
-                result[i]=vars[i]->finalPosition;
+                resultVec[i]=vars[i]->finalPosition;
             }
             break;
         case Inner:
@@ -219,7 +219,7 @@ bool GradientProjection::runSolver(valarray<double> & result) {
             mosek_quad_solve_sep(menv,ba,coords);
             for(unsigned i=0;i<vars.size();i++) {
                 //printf("x[%d]=%f\n",i,coords[i]);
-                result[i]=coords[i];
+                resultVec[i]=coords[i];
             }
             delete [] ba;
             delete [] coords;
@@ -268,7 +268,7 @@ unsigned GradientProjection::solve(
 #endif
     // it may be that we have to consider dummy vars, which the caller didn't know
     // about.  Thus vars.size() may not equal x.size()
-    unsigned n = vars.size();
+    unsigned n = static_cast<unsigned>(vars.size());
     valarray<double> b(n);
     result.resize(n);
     
@@ -463,7 +463,7 @@ void GradientProjection::destroyVPSC(IncSolver *vpsc) {
 }
 void GradientProjection::straighten(
     cola::SparseMatrix const * Q, 
-    vector<SeparationConstraint*> const & cs,
+    vector<SeparationConstraint*> const & separationConstraints,
     vector<straightener::Node*> const & snodes) 
 {
     COLA_ASSERT(Q->rowSize()==snodes.size());
@@ -475,7 +475,7 @@ void GradientProjection::straighten(
         vars.push_back(v);
     }
     COLA_ASSERT(lcs.size()==0);
-    for(vector<SeparationConstraint*>::const_iterator i=cs.begin();i!=cs.end();i++) {
+    for(vector<SeparationConstraint*>::const_iterator i=separationConstraints.begin();i!=separationConstraints.end();i++) {
         (*i)->generateSeparationConstraints(k, vars, lcs, *rs); 
     }
 }

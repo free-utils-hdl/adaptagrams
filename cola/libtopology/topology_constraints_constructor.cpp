@@ -220,9 +220,9 @@ struct SegmentOpen : SegmentEvent {
         openListIndex=openSegments.insert(openSegments.end(),this);
     }
     string toString() {
-        stringstream s;
-        s<<"SegmentOpen@"<<pos;
-        return s.str();
+        stringstream ss;
+        ss<<"SegmentOpen@"<<pos;
+        return ss.str();
     }
 };
 /*
@@ -246,9 +246,9 @@ struct SegmentClose : SegmentEvent {
         delete this;
     }
     string toString() {
-        stringstream s;
-        s<<"SegmentClose@"<<pos;
-        return s.str();
+        stringstream ss;
+        ss<<"SegmentClose@"<<pos;
+        return ss.str();
     }
 };
 /* 

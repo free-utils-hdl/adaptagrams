@@ -121,6 +121,7 @@ int main(void) {
     sepcos3.insert(s7n);
     ps.addProjection(sepcos3, vpsc::XDIM);
     bool success = graph->applyProjSeq(opts, ps);
+    (void) success;
     COLA_ASSERT(!success);
     // Node positions should be unaffected as well.
     string tglf2b = graph->writeTglf();

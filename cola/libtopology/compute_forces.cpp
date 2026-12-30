@@ -254,14 +254,14 @@ void TopologyConstraints::computeForces(valarray<double>& gradient,
     ArrayMap<double> g(gradient);
     const EdgePoint *u,*v,*w;
     for(Edges::const_iterator i=edges.begin();i!=edges.end();i++) {
-        //printf("Straightening path:\n");
+        //printf("Straightening path:\pathLen");
         //edges[i]->print();
         Edge* e=*i;
         ConstEdgePoints path;
         e->getPath(path);
-        unsigned n=path.size();
-        FILE_LOG(logDEBUG2) << "  path: n="<<n;
-        COLA_ASSERT(n>=2);
+        unsigned pathLen=static_cast<unsigned>(path.size());
+        FILE_LOG(logDEBUG2) << "  path: pathLen="<<pathLen;
+        COLA_ASSERT(pathLen>=2);
         double d=e->idealLength;
 
         double weight=2.0/(d*d);
@@ -277,7 +277,7 @@ void TopologyConstraints::computeForces(valarray<double>& gradient,
         H(u,u)+=h;
         double g1=weight*dl*gRule1(dim,u,v);
         g[u]-=g1;
-        if(n==2||dl>0) {
+        if(pathLen==2||dl>0) {
             // rule 1
             H(v,v)+=h;
             g[v]+=g1; 
@@ -285,11 +285,11 @@ void TopologyConstraints::computeForces(valarray<double>& gradient,
             H(v,u)-=h;
             continue;
         }
-        u=path[n-2]; v=path[n-1];
+        u=path[pathLen-2]; v=path[pathLen-1];
         g[v]+=weight*dl*gRule1(dim,u,v);
         H(v,v)+=weight*hRuleD1(dim,u,v,dl);
         // remaining diagonal entries
-        for(unsigned j=1;j<n-1;j++) {
+        for(unsigned j=1;j<pathLen-1;j++) {
             u=path[j-1], v=path[j], w=path[j+1];
             COLA_ASSERT(v->inSegment->length()>0);
             COLA_ASSERT(w->inSegment->length()>0);
@@ -304,25 +304,25 @@ void TopologyConstraints::computeForces(valarray<double>& gradient,
         H(u,v)+=h;
         H(v,u)+=h;
         // hRule 3
-        u=path[n-3], v=path[n-2], w=path[n-1];
+        u=path[pathLen-3], v=path[pathLen-2], w=path[pathLen-1];
         h=weight*hRule3(dim,u,v,w,dl);
         H(v,w)+=h;
         H(w,v)+=h;
         // hRule 4
-        u=path[0], v=path[n-1];
-        h=weight*hRule4(dim,u,path[1],path[n-2],v);
+        u=path[0], v=path[pathLen-1];
+        h=weight*hRule4(dim,u,path[1],path[pathLen-2],v);
         H(u,v)+=h;
         H(v,u)+=h;
-        if(n==3) continue;
-        for(unsigned j=2;j<n-1;j++) {
+        if(pathLen==3) continue;
+        for(unsigned j=2;j<pathLen-1;j++) {
             // hRule 5
             u=path[0],v=path[j];
             h=weight*hRule56(dim,u,path[1],path[j-1],v,path[j+1]);
             H(u,v)+=h;
             H(v,u)+=h;
             // hRule 6
-            u=path[n-1], v=path[n-1-j];
-            h=weight*hRule56(dim,u,path[n-2],path[n-1-j-1],v,path[n-1-j+1]);
+            u=path[pathLen-1], v=path[pathLen-1-j];
+            h=weight*hRule56(dim,u,path[pathLen-2],path[pathLen-1-j-1],v,path[pathLen-1-j+1]);
             H(u,v)+=h;
             H(v,u)+=h;
             // hRule 7
@@ -331,8 +331,8 @@ void TopologyConstraints::computeForces(valarray<double>& gradient,
             H(u,v)+=h;
             H(v,u)+=h;
         } 
-        for(unsigned j=1;j<n-3;j++) {
-            for(unsigned k=j+2;k<n-1;k++) {
+        for(unsigned j=1;j<pathLen-3;j++) {
+            for(unsigned k=j+2;k<pathLen-1;k++) {
                 u=path[j]; v=path[k];
                 h=weight*hRule8(dim,path[j-1],u,path[j+1],path[k-1],v,path[k+1]);
                 H(u,v)+=h;
@@ -347,37 +347,37 @@ void TopologyConstraints::computeForces(valarray<double>& gradient,
     for(unsigned i=0;i<edges.size();i++) {
         Edge* e=edges[i];
         vector<unsigned>& path=e->path;
-        unsigned n=path.size();
-        printf("d=%f;\n",e->idealLength);
+        unsigned pathLen=path.size();
+        printf("d=%f;\pathLen",e->idealLength);
         printf("X={");
-        for(unsigned j=0;j<n;j++) {
+        for(unsigned j=0;j<pathLen;j++) {
             printf("%f",nodes[path[j]]->x);
-            if(j<n-1) {
+            if(j<pathLen-1) {
                 printf(",");
             }
         }
-        printf("};\n");
+        printf("};\pathLen");
         printf("Y={");
-        for(unsigned j=0;j<n;j++) {
+        for(unsigned j=0;j<pathLen;j++) {
             printf("%f",nodes[path[j]]->y);
-            if(j<n-1) {
+            if(j<pathLen-1) {
                 printf(",");
             }
         }
-        printf("};\n");
-        printf("H=\n");
-        for(unsigned j=0;j<n;j++) {
-            for(unsigned k=0;k<n;k++) {
+        printf("};\pathLen");
+        printf("H=\pathLen");
+        for(unsigned j=0;j<pathLen;j++) {
+            for(unsigned k=0;k<pathLen;k++) {
                 unsigned u=path[j], v=path[k];
                 printf("%f ",H(u,v));
             }
-            printf("\n");
+            printf("\pathLen");
         }
         printf("g=");
-        for(unsigned j=0;j<n;j++) {
+        for(unsigned j=0;j<pathLen;j++) {
             printf("%f ",g[path[j]]);
         }
-        printf("\n");
+        printf("\pathLen");
     }
     */
 }

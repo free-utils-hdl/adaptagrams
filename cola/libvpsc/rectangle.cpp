@@ -142,12 +142,12 @@ struct Node {
         leftNeighbours=left;
         rightNeighbours=right;
         for(NodeSet::iterator i=left->begin();i!=left->end();++i) {
-            Node *v=*(i);
-            v->addRightNeighbour(this);
+            Node *nb=*(i);
+            nb->addRightNeighbour(this);
         }
         for(NodeSet::iterator i=right->begin();i!=right->end();++i) {
-            Node *v=*(i);
-            v->addLeftNeighbour(this);
+            Node *nb=*(i);
+            nb->addLeftNeighbour(this);
         }
     }
 };
@@ -232,7 +232,7 @@ int compare_events(const void *a, const void *b) {
 void generateXConstraints(const Rectangles& rs, const Variables& vars,
         Constraints& cs, const bool useNeighbourLists)
 {
-    const unsigned n = rs.size();
+    const unsigned n = static_cast<unsigned>(rs.size());
     COLA_ASSERT(vars.size()>=n);
     Event **events=new Event*[2*n];
     unsigned i,ctr=0;
@@ -273,20 +273,20 @@ void generateXConstraints(const Rectangles& rs, const Variables& vars,
             size_t result;
             // Close event
             if(useNeighbourLists) {
-                for(NodeSet::iterator i=v->leftNeighbours->begin();
-                    i!=v->leftNeighbours->end();i++
+                for(NodeSet::iterator nit=v->leftNeighbours->begin();
+                    nit!=v->leftNeighbours->end();nit++
                 ) {
-                    Node *u=*i;
+                    Node *u=*nit;
                     double sep = (v->r->width()+u->r->width())/2.0;
                     cs.push_back(new Constraint(u->v,v->v,sep));
                     result=u->rightNeighbours->erase(v);
                     COLA_ASSERT(result==1);
                 }
                 
-                for(NodeSet::iterator i=v->rightNeighbours->begin();
-                    i!=v->rightNeighbours->end();i++
+                for(NodeSet::iterator nit=v->rightNeighbours->begin();
+                    nit!=v->rightNeighbours->end();nit++
                 ) {
-                    Node *u=*i;
+                    Node *u=*nit;
                     double sep = (v->r->width()+u->r->width())/2.0;
                     cs.push_back(new Constraint(v->v,u->v,sep));
                     result=u->leftNeighbours->erase(v);
@@ -307,6 +307,7 @@ void generateXConstraints(const Rectangles& rs, const Variables& vars,
             }
             result=scanline.erase(v);
             COLA_ASSERT(result==1);
+            (void) result;  // Avoid warning when COLA_ASSERT() is compiled out.
             delete v;
         }
         delete e;
@@ -322,7 +323,7 @@ void generateXConstraints(const Rectangles& rs, const Variables& vars,
 void generateYConstraints(const Rectangles& rs, const Variables& vars,
         Constraints& cs)
 {
-    const unsigned n = rs.size();
+    const unsigned n = static_cast<unsigned>(rs.size());
     COLA_ASSERT(vars.size()>=n);
     Event **events=new Event*[2*n];
     unsigned ctr=0;
@@ -583,7 +584,7 @@ void removeoverlaps(Rectangles& rs, const set<unsigned>& fixed, bool thirdPass) 
     const double xBorder=Rectangle::xBorder, yBorder=Rectangle::yBorder;
     static const double EXTRA_GAP=1e-3;
     static const size_t ARRAY_UNUSED=1;
-    unsigned n=rs.size();
+    unsigned n=static_cast<unsigned>(rs.size());
     try {
         // The extra gap avoids numerical imprecision problems
         Rectangle::setXBorder(xBorder+EXTRA_GAP);

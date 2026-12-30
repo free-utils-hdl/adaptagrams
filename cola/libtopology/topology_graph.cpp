@@ -45,7 +45,10 @@ void setNodeVariables(Nodes& ns, std::vector<vpsc::Variable*>& vs) {
     }
 }
 
+// Only the COLA_ASSERT() checks in Node::Node() use this limit.
+#ifndef NDEBUG
 static const double POSITION_LIMIT = 1000000;
+#endif
 
 Node::Node(unsigned id, vpsc::Rectangle* r, vpsc::Variable* v)
     : id(id), rect(r), var(v)
@@ -363,7 +366,7 @@ struct copyEdgePointsToRoute {
     double *x, *y;
 };
 straightener::Route* Edge::getRoute() const {
-    straightener::Route* r = new straightener::Route(nSegments+1);
+    straightener::Route* r = new straightener::Route(static_cast<unsigned>(nSegments+1));
     forEachEdgePoint(copyEdgePointsToRoute(r));
     return r;
 }

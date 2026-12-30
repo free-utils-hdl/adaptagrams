@@ -98,7 +98,7 @@ ConstrainedFDLayout::ConstrainedFDLayout(const vpsc::Rectangles& rs,
         const std::vector< Edge >& es, const double idealLength,
         const EdgeLengths& eLengths,
         TestConvergence *doneTest, PreIteration* preIteration)
-    : n(rs.size()),
+    : n(static_cast<unsigned>(rs.size())),
       X(valarray<double>(n)),
       Y(valarray<double>(n)),
       done(doneTest),
@@ -137,9 +137,9 @@ ConstrainedFDLayout::ConstrainedFDLayout(const vpsc::Rectangles& rs,
     }
     D=new double*[n];
     G=new unsigned short*[n];
-    for(unsigned i=0;i<n;i++) {
-        D[i]=new double[n];
-        G[i]=new unsigned short[n];
+    for(unsigned row=0;row<n;row++) {
+        D[row]=new double[n];
+        G[row]=new unsigned short[n];
     }
 
     computePathLengths(es,m_edge_lengths);
@@ -187,9 +187,9 @@ void dijkstra(const unsigned s, const unsigned n, double* d,
     shortest_paths::dijkstra(s,n,d,es,eLengths);
 }
 
-void ConstrainedFDLayout::setConstraints(const cola::CompoundConstraints& ccs)
+void ConstrainedFDLayout::setConstraints(const cola::CompoundConstraints& constraints)
 {
-    this->ccs = ccs;
+    this->ccs = constraints;
 }
 
 void ConstrainedFDLayout::setAvoidNodeOverlaps(bool avoidOverlaps,
@@ -204,9 +204,9 @@ void ConstrainedFDLayout::setUseNeighbourStress(bool useNeighbourStress)
     m_useNeighbourStress = useNeighbourStress;
 }
 
-void ConstrainedFDLayout::setDesiredPositions(DesiredPositions *desiredPositions)
+void ConstrainedFDLayout::setDesiredPositions(DesiredPositions *newDesiredPositions)
 {
-    this->desiredPositions = desiredPositions;
+    this->desiredPositions = newDesiredPositions;
 }
 
 
@@ -271,7 +271,7 @@ void ConstrainedFDLayout::computePathLengths(
 
 typedef valarray<double> Position;
 void getPosition(Position& X, Position& Y, Position& pos) {
-    unsigned n=X.size();
+    unsigned n=static_cast<unsigned>(X.size());
     COLA_ASSERT(Y.size()==n);
     COLA_ASSERT(pos.size()==2*n);
     for(unsigned i=0;i<n;++i) {
@@ -429,26 +429,26 @@ void ConstrainedFDLayout::recGenerateClusterVariablesAndConstraints(
 
     if ( (noc == nullptr) && (dynamic_cast<RootCluster *> (cluster) == nullptr) )
     {
-        double freeWeight = 0.00000000001;
+        double clusterFreeWeight = 0.00000000001;
         // Then create left and right variables for the boundary of this
         // cluster.
         vpsc::Variable *variable = nullptr;
-        cluster->clusterVarId = vars[XDIM].size();
+        cluster->clusterVarId = static_cast<unsigned>(vars[XDIM].size());
         COLA_ASSERT(vars[XDIM].size() == vars[YDIM].size());
         // Left:
-        variable = new vpsc::Variable(vars[XDIM].size(),
-                cluster->bounds.getMinX(), freeWeight);
+        variable = new vpsc::Variable(static_cast<int>(vars[XDIM].size()),
+                cluster->bounds.getMinX(), clusterFreeWeight);
         vars[XDIM].push_back(variable);
         // Right:
-        variable = new vpsc::Variable(vars[XDIM].size(),
-                cluster->bounds.getMaxX(), freeWeight);
+        variable = new vpsc::Variable(static_cast<int>(vars[XDIM].size()),
+                cluster->bounds.getMaxX(), clusterFreeWeight);
         vars[XDIM].push_back(variable);
         // Bottom::
-        variable = new vpsc::Variable(vars[YDIM].size(),
-                cluster->bounds.getMinY(), freeWeight);
+        variable = new vpsc::Variable(static_cast<int>(vars[YDIM].size()),
+                cluster->bounds.getMinY(), clusterFreeWeight);
         vars[YDIM].push_back(variable);
         // Top:
-        variable = new vpsc::Variable(vars[YDIM].size(),
+        variable = new vpsc::Variable(static_cast<int>(vars[YDIM].size()),
                 cluster->bounds.getMaxY(), freeWeight);
         vars[YDIM].push_back(variable);
 
@@ -500,9 +500,9 @@ void ConstrainedFDLayout::recGenerateClusterVariablesAndConstraints(
         for (std::set<Cluster*>::iterator curr = expandedClusterSet.begin();
                 curr != expandedClusterSet.end(); ++curr)
         {
-            Cluster *cluster = *curr;
+            Cluster *childCluster = *curr;
             RectangularCluster *rectCluster =
-                    dynamic_cast<RectangularCluster *> (cluster);
+                    dynamic_cast<RectangularCluster *> (childCluster);
             if (rectCluster && rectCluster->clusterIsFromFixedRectangle())
             {
                 // Treat it like a shape for non-overlap.
@@ -513,7 +513,7 @@ void ConstrainedFDLayout::recGenerateClusterVariablesAndConstraints(
             else
             {
                 // Normal cluster.
-                noc->addCluster(cluster, group);
+                noc->addCluster(childCluster, group);
             }
         }
 
@@ -1013,7 +1013,7 @@ void updateCompoundConstraints(const vpsc::Dim dim,
     }
 }
 void project(vpsc::Variables& vs, vpsc::Constraints& cs, valarray<double>& coords) {
-    unsigned n=coords.size();
+    unsigned n=static_cast<unsigned>(coords.size());
     vpsc::IncSolver s(vs,cs);
     s.solve();
     for(unsigned i=0;i<n;++i) {
@@ -1025,7 +1025,7 @@ void setVariableDesiredPositions(vpsc::Variables& vs, vpsc::Constraints& cs,
 {
     COLA_UNUSED(cs);
 
-    unsigned n=coords.size();
+    unsigned n=static_cast<unsigned>(coords.size());
     COLA_ASSERT(vs.size()>=n);
     for(unsigned i=0;i<n;++i) {
         vpsc::Variable* v=vs[i];
@@ -1182,22 +1182,15 @@ double ConstrainedFDLayout::applyDescentVector(
 
     COLA_ASSERT(d.size()==oldCoords.size());
     COLA_ASSERT(d.size()==coords.size());
-    while(fabs(stepsize)>0.00000000001) {
+    if(fabs(stepsize)>0.00000000001) {
         coords=oldCoords-stepsize*d;
-        double stress=computeStress();
-        //printf(" applyDV: oldstress=%f, stress=%f, stepsize=%f\n", oldStress,stress,stepsize);
-        //if(oldStress>=stress) {
-            return stress;
-        //}
-        coords=oldCoords;
-        stepsize*=0.5;
     }
     return computeStress();
 }
 
 
 // Computes X and Y offsets for nodes that are at the same position.
-std::vector<double> ConstrainedFDLayout::offsetDir(double minD)
+std::vector<double> ConstrainedFDLayout::offsetDir(double minDistance)
 {
     std::vector<double> u(2);
     double l = 0;
@@ -1210,7 +1203,7 @@ std::vector<double> ConstrainedFDLayout::offsetDir(double minD)
 
     for (size_t i = 0; i < 2; ++i)
     {
-        u[i] *= (minD / l);
+        u[i] *= (minDistance / l);
     }
 
     return u;
@@ -1463,7 +1456,7 @@ void ConstrainedFDLayout::outputInstanceToSVG(std::string instanceName)
         {
             if (G[i][j] == 1)
             {
-                fprintf(fp, "    es.push_back(std::make_pair(%lu, %lu));\n", i, j);
+                fprintf(fp, "    es.push_back(std::make_pair(%zu, %zu));\n", i, j);
             }
         }
     }
@@ -1515,15 +1508,15 @@ void ConstrainedFDLayout::outputInstanceToSVG(std::string instanceName)
             "inkscape:label=\"Rects\">\n");
     for (size_t i = 0; i < boundingBoxes.size(); ++i)
     {
-        double minX = boundingBoxes[i]->getMinX();
-        double maxX = boundingBoxes[i]->getMaxX();
-        double minY = boundingBoxes[i]->getMinY();
-        double maxY = boundingBoxes[i]->getMaxY();
+        double rectMinX = boundingBoxes[i]->getMinX();
+        double rectMaxX = boundingBoxes[i]->getMaxX();
+        double rectMinY = boundingBoxes[i]->getMinY();
+        double rectMaxY = boundingBoxes[i]->getMaxY();
 
         fprintf(fp, "<rect id=\"rect-%u\" x=\"%g\" y=\"%g\" width=\"%g\" "
                 "height=\"%g\" style=\"stroke-width: 1px; stroke: black; "
                 "fill: blue; fill-opacity: 0.3;\" />\n",
-                (unsigned) i, minX, minY, maxX - minX, maxY - minY);
+                (unsigned) i, rectMinX, rectMinY, rectMaxX - rectMinX, rectMaxY - rectMinY);
     }
     fprintf(fp, "</g>\n");
 
@@ -1563,7 +1556,7 @@ ProjectionResult projectOntoCCs(Dim dim, Rectangles &rs, CompoundConstraints ccs
         nocexemps = new NonOverlapConstraintExemptions();
         noc = new NonOverlapConstraints(nocexemps);
         for (size_t i = 0; i < n; ++i) {
-            noc->addShape(i, rs[i]->width()/2.0, rs[i]->height()/2.0);
+            noc->addShape(static_cast<unsigned>(i), rs[i]->width()/2.0, rs[i]->height()/2.0);
         }
         ccs.push_back(noc);
     }
@@ -1572,7 +1565,7 @@ ProjectionResult projectOntoCCs(Dim dim, Rectangles &rs, CompoundConstraints ccs
     Constraints cs;
     vs.resize(n);
     for (size_t i = 0; i < n; ++i) {
-        vs[i] = new Variable(i, rs[i]->getCentreD(dim));
+        vs[i] = new Variable(static_cast<int>(i), rs[i]->getCentreD(dim));
     }
     for (CompoundConstraints::iterator it=ccs.begin(); it!=ccs.end(); ++it) {
         CompoundConstraint *cc = *it;
@@ -1602,7 +1595,7 @@ ProjectionResult solve(Variables &vs, Constraints &cs, Rectangles &rs, unsigned 
     IncSolver solv(vs,cs);
     try {
         solv.solve();
-    } catch (vpsc::UnsatisfiedConstraint uc) {
+    } catch (vpsc::UnsatisfiedConstraint) {
     }
     for (Constraints::iterator it=cs.begin(); it!=cs.end(); it++) {
         Constraint *c = *it;
@@ -1627,20 +1620,20 @@ ProjectionResult solve(Variables &vs, Constraints &cs, Rectangles &rs, unsigned 
             if (c->unsatisfiable) {
                 varsInvolved.insert(c->left);
                 varsInvolved.insert(c->right);
-                sprintf(buf, "v_%d + %f", c->left->id, c->gap);
+                snprintf(buf, sizeof(buf), "v_%d + %f", c->left->id, c->gap);
                 unsatinfo += buf;
                 unsatinfo += c->equality ? " == " : " <= ";
-                sprintf(buf, "v_%d\n", c->right->id);
+                snprintf(buf, sizeof(buf), "v_%d\n", c->right->id);
                 unsatinfo += buf;
                 if ((unsigned) c->left->id < rs.size()) {
                     vpsc::Rectangle *r = rs[c->left->id];
-                    sprintf(buf, "    v_%d rect: [%f, %f] x [%f, %f]\n", c->left->id,
+                    snprintf(buf, sizeof(buf), "    v_%d rect: [%f, %f] x [%f, %f]\n", c->left->id,
                             r->getMinX(), r->getMaxX(), r->getMinY(), r->getMaxY());
                     unsatinfo += buf;
                 }
                 if ((unsigned) c->right->id < rs.size()) {
                     vpsc::Rectangle *r = rs[c->right->id];
-                    sprintf(buf, "    v_%d rect: [%f, %f] x [%f, %f]\n", c->right->id,
+                    snprintf(buf, sizeof(buf), "    v_%d rect: [%f, %f] x [%f, %f]\n", c->right->id,
                             r->getMinX(), r->getMaxX(), r->getMinY(), r->getMaxY());
                     unsatinfo += buf;
                 }
@@ -1657,20 +1650,20 @@ ProjectionResult solve(Variables &vs, Constraints &cs, Rectangles &rs, unsigned 
                 lit = varsInvolved.find(c->left);
                 rit = varsInvolved.find(c->right);
                 if (lit != eit || rit != eit) {
-                    sprintf(buf, "v_%d + %f", c->left->id, c->gap);
+                    snprintf(buf, sizeof(buf), "v_%d + %f", c->left->id, c->gap);
                     unsatinfo += buf;
                     unsatinfo += c->equality ? " == " : " <= ";
-                    sprintf(buf, "v_%d\n", c->right->id);
+                    snprintf(buf, sizeof(buf), "v_%d\n", c->right->id);
                     unsatinfo += buf;
                     if ((unsigned) c->left->id < rs.size()) {
                         vpsc::Rectangle *r = rs[c->left->id];
-                        sprintf(buf, "    v_%d rect: [%f, %f] x [%f, %f]\n", c->left->id,
+                        snprintf(buf, sizeof(buf), "    v_%d rect: [%f, %f] x [%f, %f]\n", c->left->id,
                                 r->getMinX(), r->getMaxX(), r->getMinY(), r->getMaxY());
                         unsatinfo += buf;
                     }
                     if ((unsigned) c->right->id < rs.size()) {
                         vpsc::Rectangle *r = rs[c->right->id];
-                        sprintf(buf, "    v_%d rect: [%f, %f] x [%f, %f]\n", c->right->id,
+                        snprintf(buf, sizeof(buf), "    v_%d rect: [%f, %f] x [%f, %f]\n", c->right->id,
                                 r->getMinX(), r->getMaxX(), r->getMinY(), r->getMaxY());
                         unsatinfo += buf;
                     }

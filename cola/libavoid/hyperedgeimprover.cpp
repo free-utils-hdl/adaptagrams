@@ -638,9 +638,11 @@ void HyperedgeImprover::outputHyperedgesToSVG(unsigned int pass,
         HyperedgeShiftSegment *activeSegment)
 {
 #ifndef HYPEREDGE_DEBUG
-    return;
-#endif
-
+    // Everything below writes files in the debug/ directory, so it is
+    // compiled out unless HYPEREDGE_DEBUG is requested.
+    COLA_UNUSED(pass);
+    COLA_UNUSED(activeSegment);
+#else
     // Reasonable initial limit for diagram bounds.
     const double LIMIT = 100000000;
 
@@ -724,10 +726,10 @@ void HyperedgeImprover::outputHyperedgesToSVG(unsigned int pass,
             activeSegment->settled() ? "red" : "orange");
     }
 
-    for (JunctionSet::iterator curr = m_hyperedge_tree_roots.begin();
-            curr != m_hyperedge_tree_roots.end(); ++curr)
+    for (JunctionSet::iterator rootIt = m_hyperedge_tree_roots.begin();
+            rootIt != m_hyperedge_tree_roots.end(); ++rootIt)
     {
-        HyperedgeTreeNode *node = m_hyperedge_tree_junctions[*curr];
+        HyperedgeTreeNode *node = m_hyperedge_tree_junctions[*rootIt];
 
         node->outputEdgesExcept(fp, nullptr);
     }
@@ -735,6 +737,7 @@ void HyperedgeImprover::outputHyperedgesToSVG(unsigned int pass,
     fprintf(fp, "</svg>\n");
 
     fclose(fp);
+#endif
 }
 
 // Given a junction, this method follows the attached connectors and

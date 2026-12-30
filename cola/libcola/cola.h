@@ -303,16 +303,16 @@ public:
      *
      * @param[in] ccs  The compound constraints.
      */
-    void setConstraints(cola::CompoundConstraints* ccs) {
+    void setConstraints(cola::CompoundConstraints* newCcs) {
         constrainedLayout = true;
-        this->ccs=ccs;
+        this->ccs=newCcs;
     }
 
-    void setConstraintsVector(cola::CompoundConstraints& ccs) {
+    void setConstraintsVector(cola::CompoundConstraints& ccsVec) {
         constrainedLayout = true;
         cola::CompoundConstraints *ccsp = new cola::CompoundConstraints;
-        for (size_t i = 0; i < ccs.size(); ++i) {
-            ccsp->push_back(ccs.at(i));
+        for (size_t i = 0; i < ccsVec.size(); ++i) {
+            ccsp->push_back(ccsVec.at(i));
         }
         this->ccs=ccsp;
     }
@@ -333,31 +333,31 @@ public:
      *                           unsatisfiable constraints in the y-dimension.
      */
     void setUnsatisfiableConstraintInfo(
-            UnsatisfiableConstraintInfos *unsatisfiableX,
-            UnsatisfiableConstraintInfos *unsatisfiableY) {
-        this->unsatisfiableX = unsatisfiableX;
-        this->unsatisfiableY = unsatisfiableY;
+            UnsatisfiableConstraintInfos *unsatisfiableXInfo,
+            UnsatisfiableConstraintInfos *unsatisfiableYInfo) {
+        this->unsatisfiableX = unsatisfiableXInfo;
+        this->unsatisfiableY = unsatisfiableYInfo;
     }
     /**
      * Sticky nodes causes nodes to spring back to (startX,startY) when 
      * unconstrained.
      */
-    void setStickyNodes(const double stickyWeight, 
-            std::valarray<double> const & startX,
-            std::valarray<double> const & startY);
+    void setStickyNodes(const double newStickyWeight, 
+            std::valarray<double> const & newStartX,
+            std::valarray<double> const & newStartY);
 
     /**
      * Scaling speeds up the solver by conditioning the quadratic terms matrix.
      */
-    void setScaling(bool scaling) {
-        this->scaling=scaling;
+    void setScaling(bool newScaling) {
+        this->scaling=newScaling;
     }
     /**
      * Says that the Mosek optimisation library should be used to solve the 
      * quadratic programs rather than the libvpsc solver.
      */
-    void setExternalSolver(bool externalSolver) {
-        this->externalSolver=externalSolver;
+    void setExternalSolver(bool useExternalSolver) {
+        this->externalSolver=useExternalSolver;
     }
     /**
      * At each iteration of layout, generate constraints to avoid overlaps.
@@ -382,18 +382,18 @@ public:
      * try to straighten existing bends potBendWeight controls how much we try
      * to keep straight edges straight
      */
-    void setStraightenEdges(std::vector<straightener::Edge*>* straightenEdges, 
-            double bendWeight = 0.01, double potBendWeight = 0.1,
-            bool xSkipping = true) {
-        for(std::vector<straightener::Edge*>::const_iterator e=straightenEdges->begin();
-                e!=straightenEdges->end();e++) {
+    void setStraightenEdges(std::vector<straightener::Edge*>* newStraightenEdges, 
+            double newBendWeight = 0.01, double newPotBendWeight = 0.1,
+            bool newXSkipping = true) {
+        for(std::vector<straightener::Edge*>::const_iterator e=newStraightenEdges->begin();
+                e!=newStraightenEdges->end();e++) {
             (*e)->rerouteAround(boundingBoxes);
         }
         constrainedLayout = true;
-        this->xSkipping = xSkipping;
-        this->straightenEdges = straightenEdges;
-        this->bendWeight = bendWeight;
-        this->potBendWeight = potBendWeight;
+        this->xSkipping = newXSkipping;
+        this->straightenEdges = newStraightenEdges;
+        this->bendWeight = newBendWeight;
+        this->potBendWeight = newPotBendWeight;
     }
     /** 
      * Update position of bounding boxes.

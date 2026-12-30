@@ -142,6 +142,7 @@ int main(void) {
     cout << "East goal should be to " << c1.x << " toward " << bb.X << endl;
 
     Point bp = Point(c0.x, b0.Y);
+    (void) bp;  // Avoid warning when COLA_ASSERT() is compiled out.
     COLA_ASSERT(cses[0]->basept == bp);
     COLA_ASSERT(cses[1]->basept == bp);
     COLA_ASSERT(cses[2]->basept == bp);

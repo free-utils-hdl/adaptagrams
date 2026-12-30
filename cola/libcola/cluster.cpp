@@ -120,8 +120,8 @@ void Cluster::computeVarRect(vpsc::Variables& vars, size_t dim)
 {
     if ((clusterVarId > 0) && (vars.size() > clusterVarId))
     {
-        varRect.setMinD(dim, vars[clusterVarId]->finalPosition);
-        varRect.setMaxD(dim, vars[clusterVarId + 1]->finalPosition);
+        varRect.setMinD(static_cast<unsigned>(dim), vars[clusterVarId]->finalPosition);
+        varRect.setMaxD(static_cast<unsigned>(dim), vars[clusterVarId + 1]->finalPosition);
     }
 
     for (vector<Cluster*>::const_iterator i = clusters.begin(); 
@@ -138,7 +138,7 @@ bool Cluster::clusterIsFromFixedRectangle(void) const
 
 void ConvexCluster::computeBoundary(const vpsc::Rectangles& rs) 
 {
-    unsigned n = 4 * nodes.size();
+    unsigned n = static_cast<unsigned>(4 * nodes.size());
     valarray<double> X(n);
     valarray<double> Y(n);
     unsigned pctr = 0;
@@ -546,7 +546,8 @@ void RootCluster::calculateClusterPathsToEachNode(size_t nodesCount)
                 // non-overlap constraints generated for them).
                 Cluster *lcaCluster = pathJ[lcaIndex - 1];
                 lcaCluster->m_cluster_cluster_overlap_exceptions.insert(
-                        ShapePair(lcaChildJIndex, lcaChildKIndex));
+                        ShapePair(static_cast<unsigned>(lcaChildJIndex),
+                                  static_cast<unsigned>(lcaChildKIndex)));
 
                 if (lcaChildJCluster)
                 {
@@ -660,11 +661,11 @@ void Cluster::createVars(const vpsc::Dim dim, const vpsc::Rectangles& rs,
             desiredMinX = desiredBounds.getMinX();
             desiredMaxX = desiredBounds.getMaxX();
         }
-        clusterVarId = vars.size(); 
+        clusterVarId = static_cast<unsigned>(vars.size()); 
         vars.push_back(vXMin = new vpsc::Variable(
-                    vars.size(), desiredMinX, varWeight));
+                    static_cast<int>(vars.size()), desiredMinX, varWeight));
         vars.push_back(vXMax = new vpsc::Variable(
-                    vars.size(), desiredMaxX, varWeight));
+                    static_cast<int>(vars.size()), desiredMaxX, varWeight));
     } 
     else 
     {
@@ -674,11 +675,11 @@ void Cluster::createVars(const vpsc::Dim dim, const vpsc::Rectangles& rs,
             desiredMinY = desiredBounds.getMinY();
             desiredMaxY = desiredBounds.getMaxY();
         }
-        clusterVarId = vars.size(); 
+        clusterVarId = static_cast<unsigned>(vars.size()); 
         vars.push_back(vYMin = new vpsc::Variable(
-                    vars.size(), desiredMinY, varWeight));
+                    static_cast<int>(vars.size()), desiredMinY, varWeight));
         vars.push_back(vYMax = new vpsc::Variable(
-                    vars.size(), desiredMaxY, varWeight));
+                    static_cast<int>(vars.size()), desiredMaxY, varWeight));
     }
 }
 

@@ -71,7 +71,7 @@ vector<Rectangle*>& generateRects(double coords[][4], unsigned n,vector<Rectangl
 	return rs;
 }
 void test(vector<Rectangle *> &rs, double &cost, double &duration) {
-	unsigned n=rs.size();
+	unsigned n=static_cast<unsigned>(rs.size());
 	vector<Rectangle *> ors(n);
 	for (unsigned i = 0; i < n; ++i) {
 		ors[i]=new Rectangle(rs[i]->getMinX(),rs[i]->getMaxX(),rs[i]->getMinY(),rs[i]->getMaxY());
@@ -645,10 +645,10 @@ int main() {
 		//if(i%5==0) cout << i << endl;
 		double disp=0, time=0;
 		for(int repeat=repeats;repeat--;) {
-			vector<Rectangle*> rs;
-			generateRandomRects(i,rs);
-			//printRects(rs);
-			test(rs,c,t);
+			vector<Rectangle*> testRs;
+			generateRandomRects(i,testRs);
+			//printRects(testRs);
+			test(testRs,c,t);
 			disp+=c;
 			time+=t;
 		}   

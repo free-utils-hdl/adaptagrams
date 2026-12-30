@@ -48,7 +48,7 @@ OrthoHubLayout::OrthoHubLayout(Graph_SP G, OrthoHubLayoutOptions opts)
       m_opts(opts),
       m_cgr(G->updateColaGraphRep()),
       m_aca(G),
-      m_edgeLookup(m_cgr.rs.size(), m_cgr.rs.size())
+      m_edgeLookup(static_cast<int>(m_cgr.rs.size()), static_cast<int>(m_cgr.rs.size()))
 {
     // Make vector of "hubs", i.e. nodes of degree 3 and up, sorted by descending degree.
     // First grab all Nodes, filtering out those of degree less than 3.
@@ -199,10 +199,10 @@ void OrthoHubLayout::layout(Logger *logger) {
                  */
                 size_t hub_ix = m_cgr.id2ix[hub->id()],
                        nbr_ix = m_cgr.id2ix[nbr->id];
-                if (m_aca.nodesAreAligned(hub_ix, nbr_ix)) continue;
+                if (m_aca.nodesAreAligned(static_cast<int>(hub_ix), static_cast<int>(nbr_ix))) continue;
                 // Otherwise create an OrderedAlignment.
-                size_t edge_ix = m_edgeLookup(hub_ix, nbr_ix);
-                OrderedAlignment *oa = m_aca.initOrdAlign(hub_ix, nbr_ix, sepFlags[i], edge_ix);
+                size_t edge_ix = m_edgeLookup(static_cast<int>(hub_ix), static_cast<int>(nbr_ix));
+                OrderedAlignment *oa = m_aca.initOrdAlign(static_cast<int>(hub_ix), static_cast<int>(nbr_ix), sepFlags[i], static_cast<int>(edge_ix));
                 oas.push_back(oa);
             }
             // Attempt to apply the constraints.

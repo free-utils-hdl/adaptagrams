@@ -45,7 +45,7 @@ ConstrainedMajorizationLayout
         TestConvergence *doneTest,
         PreIteration* preIteration,
         bool useNeighbourStress)
-    : n(rs.size()),
+    : n(static_cast<unsigned>(rs.size())),
       lap2(valarray<double>(n*n)), 
       Dij(valarray<double>(n*n)),
       tol(1e-7),
@@ -155,24 +155,24 @@ ConstrainedMajorizationLayout
 // stickyNodes adds a small force attracting nodes 
 // back to their starting positions
 void ConstrainedMajorizationLayout::setStickyNodes(
-        const double stickyWeight, 
-        valarray<double> const & startX,
-        valarray<double> const & startY) {
-    COLA_ASSERT( startX.size()==n && startY.size()==n);
+        const double newStickyWeight, 
+        valarray<double> const & newStartX,
+        valarray<double> const & newStartY) {
+    COLA_ASSERT( newStartX.size()==n && newStartY.size()==n);
     stickyNodes = true;
     // not really constrained but we want to use GP solver rather than 
     // ConjugateGradient
     constrainedLayout = true; 
-    this->stickyWeight=stickyWeight;
-    this->startX = startX;
-    this->startY = startY;
+    this->stickyWeight=newStickyWeight;
+    this->startX = newStartX;
+    this->startY = newStartY;
     for(unsigned i = 0; i<n; i++) {
-        lap2[i*n+i]-=stickyWeight;
+        lap2[i*n+i]-=newStickyWeight;
     }
 }
 
 void ConstrainedMajorizationLayout::majorize(
-        valarray<double> const & Dij, GradientProjection* gp, 
+        valarray<double> const & distMat, GradientProjection* gp, 
         valarray<double>& coords,
         valarray<double> const & startCoords)
 {
@@ -186,9 +186,9 @@ void ConstrainedMajorizationLayout::majorize(
             if (j == i) continue;
             dist_ij = euclidean_distance(i, j);
             /* skip zero distances */
-            if (dist_ij > 1e-30 && Dij[i*n+j] > 1e-30 && Dij[i*n+j] < 1e10) {
+            if (dist_ij > 1e-30 && distMat[i*n+j] > 1e-30 && distMat[i*n+j] < 1e10) {
                 /* calculate L_ij := w_{ij}*d_{ij}/dist_{ij} */
-                L_ij = 1.0 / (dist_ij * Dij[i*n+j]);
+                L_ij = 1.0 / (dist_ij * distMat[i*n+j]);
                 degree -= L_ij;
                 b[i] += L_ij * coords[j];
             }
@@ -212,7 +212,7 @@ void ConstrainedMajorizationLayout::majorize(
     moveBoundingBoxes();
 }
 void ConstrainedMajorizationLayout::newton(
-        valarray<double> const & Dij, GradientProjection* gp, 
+        valarray<double> const & distMat, GradientProjection* gp, 
         valarray<double>& coords,
         valarray<double> const & startCoords)
 {
@@ -226,7 +226,7 @@ void ConstrainedMajorizationLayout::newton(
         double Aii = 0;
         for (unsigned j = 0; j < n; j++) {
             if (j == i) continue;
-            double d = Dij[i*n+j];
+            double d = distMat[i*n+j];
             double l = euclidean_distance(i,j);
             double dx = coords[i]-coords[j];
             double dy2 = l*l - dx*dx;
@@ -278,11 +278,11 @@ void ConstrainedMajorizationLayout::newton(
             denominator+=r*x[i];
         }
         double stepsize=numerator/(2*denominator);
-        double oldstress=compute_stress(Dij);
+        double oldstress=compute_stress(distMat);
         valarray<double> oldcoords=coords;
         while(stepsize>0.00001) {
             coords=oldcoords-stepsize*x;
-            double stress=compute_stress(Dij);
+            double stress=compute_stress(distMat);
                 printf("  stress=%f, stepsize=%f\n",stress,stepsize);
             if(oldstress>=stress) {
                 break;
@@ -294,11 +294,11 @@ void ConstrainedMajorizationLayout::newton(
     moveBoundingBoxes();
 }
 inline double ConstrainedMajorizationLayout
-::compute_stress(valarray<double> const &Dij) {
+::compute_stress(valarray<double> const &distMat) {
     double sum = 0, d, diff;
     for (unsigned i = 1; i < n; i++) {
         for (unsigned j = 0; j < i; j++) {
-            d = Dij[i*n+j];
+            d = distMat[i*n+j];
             if(!std::isinf(d)&&d!=numeric_limits<double>::max()) {
                 diff = d - euclidean_distance(i,j);
                 if(d>80&&diff<0) continue;
@@ -348,14 +348,14 @@ void ConstrainedMajorizationLayout::run(bool x, bool y) {
                 for(vector<Lock>::iterator l=preIteration->locks.begin();
                         l!=preIteration->locks.end();l++) {
                     unsigned id=l->getID();
-                    double x=l->pos(HORIZONTAL), y=l->pos(VERTICAL);
-                    X[id]=x;
-                    Y[id]=y;
+                    double px=l->pos(HORIZONTAL), py=l->pos(VERTICAL);
+                    X[id]=px;
+                    Y[id]=py;
                     if(stickyNodes) {
-                        startX[id]=x;
-                        startY[id]=y;
+                        startX[id]=px;
+                        startY[id]=py;
                     }
-                    boundingBoxes[id]->moveCentre(x,y);
+                    boundingBoxes[id]->moveCentre(px,py);
                     if(constrainedLayout) {
                         gpX->fixPos(id,X[id]); 
                         gpY->fixPos(id,Y[id]);
@@ -426,14 +426,14 @@ void ConstrainedMajorizationLayout::runOnce(bool x, bool y) {
                 for(vector<Lock>::iterator l=preIteration->locks.begin();
                         l!=preIteration->locks.end();l++) {
                     unsigned id=l->getID();
-                    double x=l->pos(HORIZONTAL), y=l->pos(VERTICAL);
-                    X[id]=x;
-                    Y[id]=y;
+                    double px=l->pos(HORIZONTAL), py=l->pos(VERTICAL);
+                    X[id]=px;
+                    Y[id]=py;
                     if(stickyNodes) {
-                        startX[id]=x;
-                        startY[id]=y;
+                        startX[id]=px;
+                        startY[id]=py;
                     }
-                    boundingBoxes[id]->moveCentre(x,y);
+                    boundingBoxes[id]->moveCentre(px,py);
                     if(constrainedLayout) {
                         gpX->fixPos(id,X[id]); 
                         gpY->fixPos(id,Y[id]);
@@ -512,11 +512,6 @@ void ConstrainedMajorizationLayout::straighten(vector<straightener::Edge*>& sedg
         // take u and v as the ends of the line
         // unsigned u=path[0];
         // unsigned v=path[path.size()-1];
-        double total_length=0;
-        for(unsigned j=1;j<path.size();j++) {
-            unsigned u=path[j-1], v=path[j];
-            total_length+=snodes[u]->euclidean_distance(snodes[v]);
-        }
         // keep potential bends straight
         for(unsigned j=1;j<activePath.size();j++) {
             unsigned uj=activePath[j-1], vj=activePath[j];
@@ -539,19 +534,19 @@ void ConstrainedMajorizationLayout::straighten(vector<straightener::Edge*>& sedg
     }
     //std::cout << (dim==HORIZONTAL?"X":"Y") << " snodes.size "<<snodes.size()<< " n="<<n<<std::endl;
     //std::cout << "Generated "<<linearConstraints.size()<< " linear constraints"<<std::endl;
-    SparseMap Q(snodes.size());
+    SparseMap Qmap(static_cast<unsigned>(snodes.size()));
     for(straightener::LinearConstraints::iterator i=linearConstraints.begin();
            i!= linearConstraints.end();i++) {
         straightener::LinearConstraint* c=*i;
-        Q(c->u,c->u)+=c->w*c->duu;
-        Q(c->u,c->v)+=c->w*c->duv;
-        Q(c->u,c->b)+=c->w*c->dub;
-        Q(c->v,c->u)+=c->w*c->duv;
-        Q(c->v,c->v)+=c->w*c->dvv;
-        Q(c->v,c->b)+=c->w*c->dvb;
-        Q(c->b,c->b)+=c->w*c->dbb;
-        Q(c->b,c->u)+=c->w*c->dub;
-        Q(c->b,c->v)+=c->w*c->dvb;
+        Qmap(c->u,c->u)+=c->w*c->duu;
+        Qmap(c->u,c->v)+=c->w*c->duv;
+        Qmap(c->u,c->b)+=c->w*c->dub;
+        Qmap(c->v,c->u)+=c->w*c->duv;
+        Qmap(c->v,c->v)+=c->w*c->dvv;
+        Qmap(c->v,c->b)+=c->w*c->dvb;
+        Qmap(c->b,c->b)+=c->w*c->dbb;
+        Qmap(c->b,c->u)+=c->w*c->dub;
+        Qmap(c->b,c->v)+=c->w*c->dvb;
     }
     double boundaryWeight = 0.0001;
     for(unsigned i=0;i<sclusters.size();i++) {
@@ -560,14 +555,14 @@ void ConstrainedMajorizationLayout::straighten(vector<straightener::Edge*>& sedg
         straightener::Cluster* c = sclusters[i];
         for(unsigned j=0;j<c->boundary.size();j++) {
             straightener::Edge* e = c->boundary[j];
-            Q(e->startNode,e->endNode)+=boundaryWeight;
-            Q(e->endNode,e->startNode)+=boundaryWeight;
-            Q(e->startNode,e->startNode)-=boundaryWeight;
-            Q(e->endNode,e->endNode)-=boundaryWeight;
+            Qmap(e->startNode,e->endNode)+=boundaryWeight;
+            Qmap(e->endNode,e->startNode)+=boundaryWeight;
+            Qmap(e->startNode,e->startNode)-=boundaryWeight;
+            Qmap(e->endNode,e->endNode)-=boundaryWeight;
         }
     }
     constrainedLayout = true;
-    SparseMatrix sparseQ(Q);
+    SparseMatrix sparseQ(Qmap);
     gp->straighten(&sparseQ,cs,snodes);
     //return;
     majorize(Dij,gp,*coords,*startCoords);

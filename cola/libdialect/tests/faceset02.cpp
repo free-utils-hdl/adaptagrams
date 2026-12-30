@@ -127,10 +127,10 @@ int main(void) {
         for (size_t i = 0; i < direcs.size(); ++i) {
             CompassDir d = direcs.at(i);
             std::set<Side_SP> answer = answers.at(i);
-            std::set<Side_SP> sides = nexus->getNeighboursOfADirection(d);
-            COLA_ASSERT(sides == answer);
+            std::set<Side_SP> resultSides = nexus->getNeighboursOfADirection(d);
+            COLA_ASSERT(resultSides == answer);
             cout << "Neighbours of " << Compass::dirToString(d) << ":" << endl;
-            for (Side_SP S : sides) cout << "    " << S->toString() << endl;
+            for (Side_SP S : resultSides) cout << "    " << S->toString() << endl;
         }
     }
 

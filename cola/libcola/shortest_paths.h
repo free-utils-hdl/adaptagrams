@@ -166,7 +166,7 @@ void dijkstra_init(
         std::valarray<T> const & eweights) {
     COLA_ASSERT((eweights.size() == 0) || (eweights.size() == es.size()));
 #ifndef NDEBUG
-    const unsigned n=vs.size();
+    const unsigned n=static_cast<unsigned>(vs.size());
 #endif
     for(unsigned i=0;i<es.size();i++) {
         unsigned u=es[i].first, v=es[i].second;
@@ -185,7 +185,7 @@ void dijkstra(
         std::vector<Node<T> > & vs,
         T* d)
 {
-    const unsigned n=vs.size();
+    const unsigned n=static_cast<unsigned>(vs.size());
     COLA_ASSERT(s<n);
     for(unsigned i=0;i<n;i++) {
         vs[i].id=i;

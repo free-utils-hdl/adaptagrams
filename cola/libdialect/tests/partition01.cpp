@@ -56,13 +56,13 @@ int main() {
     // Strict partition:
     auto parts1 = partition<Node_SP>(nodes,
         [](const Node_SP &u) -> float {
-            return (u->getCentre()).x;
+            return static_cast<float>((u->getCentre()).x);
         }
     );
     // Tolerant partition:
     auto parts2 = partition<Node_SP>(nodes,
         [](const Node_SP &u) -> float {
-            return (u->getCentre()).x;
+            return static_cast<float>((u->getCentre()).x);
         },
         0.01
     );

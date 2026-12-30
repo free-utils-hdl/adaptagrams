@@ -151,7 +151,7 @@ void simple(void test(Nodes&, EdgePoints&, cola::DesiredPositionsInDim&,string&)
         for(unsigned i=0;i<V;++i) {
             x[i]=nodes[i]->rect->getCentreX();
         }
-        cola::SparseMap h(V);
+        cola::SparseMap h(static_cast<unsigned>(V));
         for(unsigned i=1;i<10;i++) {
             g=0;
             /*

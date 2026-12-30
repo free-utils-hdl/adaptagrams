@@ -61,13 +61,13 @@ void RoutingAdapter::addNodes(const NodesById &nodes) {
     }
 }
 
-void RoutingAdapter::addEdges(const EdgesById &edges, const EdgeConnDirsById *connDirs) {
+void RoutingAdapter::addEdges(const EdgesById &edgesById, const EdgeConnDirsById *connDirs) {
     // We take advantage of the ordered nature of the maps.
-    auto it = edges.begin();
+    auto it = edgesById.begin();
     if (connDirs != nullptr) {
         auto jt = connDirs->begin();
         // Before falling off the end of either map...
-        while (it != edges.end() && jt != connDirs->end()) {
+        while (it != edgesById.end() && jt != connDirs->end()) {
             auto p = *it;
             auto q = *jt;
             // Record the Edge in the local lookup.
@@ -75,7 +75,7 @@ void RoutingAdapter::addEdges(const EdgesById &edges, const EdgeConnDirsById *co
             // Get the two IDs.
             id_type i = p.first,
                     j = q.first;
-            // Advance the connDirs iterator iff its ID lags the edges ID.
+            // Advance the connDirs iterator iff its ID lags the edgesById ID.
             if (i > j) ++jt;
             // In all other cases we are able to test whether the current Edge's ID
             // is in the connDirs map.
@@ -100,9 +100,9 @@ void RoutingAdapter::addEdges(const EdgesById &edges, const EdgeConnDirsById *co
             }
         }
     }
-    // In case we fell off the end of the connDirs map first, then all remaining edges
+    // In case we fell off the end of the connDirs map first, then all remaining edgesById
     // take the default of ConnDirAll.
-    while (it != edges.end()) {
+    while (it != edgesById.end()) {
         auto p = *it;
         // Record the Edge in the local lookup.
         this->edges.insert(p);
@@ -155,19 +155,19 @@ void RoutingAdapter::recordRoutes(bool refine) {
             refined_pts.push_back(pts[0]);
             // Now the sliding window:
             while (i + 1 < N) {
-                Point p = pts[i+1],
-                      q = pts[i+2];
-                double dx = q.x - p.x,
-                       dy = q.y - p.y;
+                Point ptA = pts[i+1],
+                      ptB = pts[i+2];
+                double dx = ptB.x - ptA.x,
+                       dy = ptB.y - ptA.y;
                 if (fabs(dx) < epsilon && fabs(dy) < epsilon) {
-                    // p and q are essentially coincident, so they add nothing to
+                    // ptA and ptB are essentially coincident, so they add nothing to
                     // the route, and we can skip them both.
                     // Advance the sliding window by 2.
                     i += 2;
                 } else {
-                    // p and q are actually distinct points, so we keep the first,
+                    // ptA and ptB are actually distinct points, so we keep the first,
                     // and advance the sliding window by 1.
-                    refined_pts.push_back(p);
+                    refined_pts.push_back(ptA);
                     ++i;
                 }
             }
@@ -282,7 +282,7 @@ void LeaflessOrthoRouter::route(Logger *logger) {
     size_t maxRoutings = 4*m_n + 1;
     for (size_t numRoutings = 0; numRoutings <= maxRoutings; numRoutings++) {
         m_ra.router.processTransaction();
-        log(numRoutings + 1);
+        log(static_cast<unsigned>(numRoutings + 1));
         COLA_ASSERT(numRoutings < maxRoutings);
         // For testing purposes, we may want to record the results of
         // each routing attempt.

@@ -92,7 +92,7 @@ namespace cola {
             //const SeparationConstraints &scx,
             //const SeparationConstraints &scy,
             vector<Component*> &components) {
-        unsigned n=rs.size();
+        unsigned n=static_cast<unsigned>(rs.size());
         vector<Node> vs(n);
         list<Node*> remaining;
         for(unsigned i=0;i<n;i++) {
@@ -140,7 +140,7 @@ namespace cola {
         */
     }
     void separateComponents(const vector<Component*> &components) {
-        unsigned n=components.size();
+        unsigned n=static_cast<unsigned>(components.size());
         vector<Rectangle*> bbs(n);
         valarray<double> origX(n);
         valarray<double> origY(n);

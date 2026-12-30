@@ -752,7 +752,7 @@ public:
     GhostNode_SP makeGhost(void) const;
 
     //! @brief  Copy-assignment operator
-    dialect::Node &operator=(const dialect::Node&) = default;
+    dialect::Node &operator=(const dialect::Node&) = delete;
 
     //! @brief  Destructor
     virtual ~Node(void) = default;
@@ -1039,7 +1039,7 @@ public:
     static Edge_SP allocate(const Node_SP &src, const Node_SP &tgt);
 
     //! @brief  Copy-assignment operator
-    Edge &operator=(const dialect::Edge&) = default;
+    Edge &operator=(const dialect::Edge&) = delete;
 
     //! @brief  Destructor
     ~Edge(void) = default;

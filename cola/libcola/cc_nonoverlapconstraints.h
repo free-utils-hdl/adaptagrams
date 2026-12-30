@@ -85,15 +85,15 @@ class ShapePairInfo
 {
     public:
         ShapePairInfo(unsigned ind1, unsigned ind2, unsigned ord = 1)
-            : order(ord),
+            : order(static_cast<unsigned short>(ord)),
               satisfied(false),
               processed(false)
         {
             COLA_ASSERT(ind1 != ind2);
             // Assign the lesser value to varIndex1.
-            varIndex1 = (ind1 < ind2) ? ind1 : ind2;
+            varIndex1 = static_cast<unsigned short>((ind1 < ind2) ? ind1 : ind2);
             // Assign the greater value to varIndex2.
-            varIndex2 = (ind1 > ind2) ? ind1 : ind2;
+            varIndex2 = static_cast<unsigned short>((ind1 > ind2) ? ind1 : ind2);
         }
         bool operator<(const ShapePairInfo& rhs) const
         {

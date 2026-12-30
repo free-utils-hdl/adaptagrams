@@ -135,7 +135,7 @@ void test()
 	delete router0;
 }
 
-extern "C" int main(void)
+int main(void)
 {
 	test();
 	return 0;

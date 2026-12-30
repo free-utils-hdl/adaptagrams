@@ -1008,14 +1008,14 @@ void AStarPathPrivate::search(ConnRef *lineRef, VertInf *src, VertInf *tar, Vert
                 // another time since the current edge will be a dummy 
                 // zero-length edge.
                 VertInf *replacementTar = other;
-                for (EdgeInfList::const_iterator it = 
+                for (EdgeInfList::const_iterator innerIt = 
                         replacementTar->orthogVisList.begin(); 
-                        it != replacementTar->orthogVisList.end(); ++it)
+                        innerIt != replacementTar->orthogVisList.end(); ++innerIt)
                 {
-                    EdgeInf *edge = *it;
-                    VertInf *other = edge->otherVert(replacementTar);
-                    if ((other == tar) || 
-                            (other->point == tar->point))
+                    EdgeInf *innerEdge = *innerIt;
+                    VertInf *innerOther = innerEdge->otherVert(replacementTar);
+                    if ((innerOther == tar) || 
+                            (innerOther->point == tar->point))
                     {
                         // Ignore edge we came from, or zero-length edges.
                         continue;
@@ -1024,7 +1024,7 @@ void AStarPathPrivate::search(ConnRef *lineRef, VertInf *src, VertInf *tar, Vert
                     // Determine possible target endpoint directions and 
                     // position.
                     determineEndPointLocation(dist, start, replacementTar,
-                            other, 2);
+                            innerOther, 2);
                 }
                 continue;
             }
@@ -1075,6 +1075,7 @@ void AStarPathPrivate::search(ConnRef *lineRef, VertInf *src, VertInf *tar, Vert
     PENDING.reserve(1000);
 
     size_t exploredCount = 0;
+    (void) exploredCount; // used only in ASTAR_DEBUG logging
     ANode node, ati;
     ANode *bestNode = nullptr;         // Temporary bestNode
     bool bNodeFound = false;        // Flag if node is found in container
@@ -1296,11 +1297,11 @@ void AStarPathPrivate::search(ConnRef *lineRef, VertInf *src, VertInf *tar, Vert
             // this ANode via.
             node.prevNode = bestNode;
 
-            VertInf *prevInf = (bestNode->prevNode) ?
+            VertInf *prevNodeInf = (bestNode->prevNode) ?
                     bestNode->prevNode->inf : nullptr;
 
             // Don't bother looking at the segment we just arrived along.
-            if (prevInf && (prevInf == node.inf))
+            if (prevNodeInf && (prevNodeInf == node.inf))
             {
                 continue;
             }
@@ -1468,9 +1469,9 @@ void AStarPathPrivate::search(ConnRef *lineRef, VertInf *src, VertInf *tar, Vert
 
     
             // Check to see if already on PENDING
-            std::list<ANode *>::const_iterator finish = node.inf->aStarPendingNodes.end();
+            std::list<ANode *>::const_iterator pendingFinish = node.inf->aStarPendingNodes.end();
             for (std::list<ANode *>::const_iterator currInd = 
-                    node.inf->aStarPendingNodes.begin(); currInd != finish; ++currInd)
+                    node.inf->aStarPendingNodes.begin(); currInd != pendingFinish; ++currInd)
             {
                 ati = **currInd;
                 // The (node.prevNode == ati.prevNode) is redundant, but may

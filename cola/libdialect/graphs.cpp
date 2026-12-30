@@ -114,6 +114,7 @@ LineSegment_SP BoundingBox::buildSideSegment(CardinalDir side) const {
         COLA_ASSERT(false);
 
     }
+    return nullptr;
 }
 
 Graph::Graph(const Graph &G)
@@ -444,7 +445,20 @@ vector<Graph_SP> Graph::getConnComps(void) const {
 
 void Graph::getChainsAndCycles(std::vector<std::deque<Node_SP> > &chains, std::vector<std::deque<Node_SP> > &cycles) {
     // First identify all links in the Graph, i.e. Nodes of degree 2.
-    std::set<Node_SP> allLinks;
+    //
+    // Ordered by node id rather than by the pointers the shared_ptrs hold: with
+    // the default std::less the order in which the links are visited depends on
+    // where the allocator happened to put them, so the same graph produced
+    // differently ordered (and, for cycles, differently rotated) results in
+    // different builds of the same code.
+    struct NodeIdLess
+    {
+        bool operator()(const Node_SP &a, const Node_SP &b) const
+        {
+            return a->id() < b->id();
+        }
+    };
+    std::set<Node_SP, NodeIdLess> allLinks;
     for (auto p : m_nodes) {
         Node_SP u = p.second;
         if (u->getDegree() == 2) allLinks.insert(u);
@@ -654,8 +668,8 @@ ColaGraphRep &Graph::updateColaGraphRep(void) {
     m_cgr.es.clear();
     for (auto p : m_edges) {
         m_cgr.es.emplace_back(
-            m_cgr.id2ix[p.second->getSourceEnd()->id()],
-            m_cgr.id2ix[p.second->getTargetEnd()->id()]
+            static_cast<unsigned>(m_cgr.id2ix[p.second->getSourceEnd()->id()]),
+            static_cast<unsigned>(m_cgr.id2ix[p.second->getTargetEnd()->id()])
         );
     }
     // Update the CFDL too.
@@ -677,7 +691,7 @@ cola::RootCluster *Graph::buildRootCluster(const ColaOptions &opts) {
         cola::RectangularCluster *c = new cola::RectangularCluster();
         for (auto p : nodes) {
             id_type id = p.first;
-            c->addChildNode(m_cgr.id2ix.at(id));
+            c->addChildNode(static_cast<unsigned>(m_cgr.id2ix.at(id)));
         }
         rc->addChildCluster(c);
     }
@@ -772,7 +786,7 @@ void Graph::putInBasePosition(void) {
     size_t z = 0;
     for (auto p : m_nodes) {
         Node_SP u = p.second;
-        u->setCentre(z, z);
+        u->setCentre(static_cast<double>(z), static_cast<double>(z));
         ++z;
     }
 }
@@ -1192,10 +1206,10 @@ void Graph::solidifyAlignedEdges(vpsc::Dim dim, const ColaOptions &opts) {
             // to setting the new constraints on src and the edgeNode, and on tgt and edgeNode.
             // Otherwise we will pass redundant equality constraints to VPSC, which will report
             // an unsatisfiability.
-            id_type sid = src->id(),
-                    tid = tgt->id(),
+            id_type edgeSid = src->id(),
+                    edgeTid = tgt->id(),
                     eid = edgeNode->id();
-            m_sepMatrix.free(sid, tid);
+            m_sepMatrix.free(edgeSid, edgeTid);
             // NB: Another very important implementation detail is that we use CENTRE gaps
             // here, not BDRY gaps. For if the user has set an extra boundary gap in the SepMatrix,
             // then the gaps will be made much larger than we want.
@@ -1205,8 +1219,8 @@ void Graph::solidifyAlignedEdges(vpsc::Dim dim, const ColaOptions &opts) {
             // used by the Graph's destress method. However there are other times when both vertical and
             // horizontal edges are used in conjunction, while projecting in both dimensions; for example,
             // this happens in the Graph's makeFeasible method.
-            m_sepMatrix.addSep(sid, eid, GapType::CENTRE, sd, SepType::INEQ, srcGap);
-            m_sepMatrix.addSep(eid, tid, GapType::CENTRE, sd, SepType::INEQ, tgtGap);
+            m_sepMatrix.addSep(edgeSid, eid, GapType::CENTRE, sd, SepType::INEQ, srcGap);
+            m_sepMatrix.addSep(eid, edgeTid, GapType::CENTRE, sd, SepType::INEQ, tgtGap);
         }
     }
 }

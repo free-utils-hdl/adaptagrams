@@ -34,6 +34,12 @@ Description: Unpublished source code accompanying the article by Petru Marginean
 #include <cstdio>
 #include <iomanip>
 
+#if defined(WIN32) || defined(_WIN32) || defined(__WIN32__)
+// Keep the Windows SDK out of namespace cola: on MSVC ARM64 winbase.h's
+// Interlocked helpers otherwise become cola:: functions and fail to compile.
+#include <windows.h>
+#endif
+
 namespace cola {
 inline std::string NowTime();
 
@@ -162,8 +168,6 @@ class FILELOG_DECLSPEC FILELog : public Log<Output2FILE> {};
     else cola::FILELog().Get(level)
 
 #if defined(WIN32) || defined(_WIN32) || defined(__WIN32__)
-
-#include <windows.h>
 
 inline std::string NowTime()
 {

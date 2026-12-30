@@ -107,13 +107,13 @@ bool VertID::operator<(const VertID& rhs) const
 
 VertID VertID::operator+(const int& rhs) const
 {
-    return VertID(objID, vn + rhs, props);
+    return VertID(objID, static_cast<unsigned short>(vn + rhs), props);
 }
 
 
 VertID VertID::operator-(const int& rhs) const
 {
-    return VertID(objID, vn - rhs, props);
+    return VertID(objID, static_cast<unsigned short>(vn - rhs), props);
 }
 
 

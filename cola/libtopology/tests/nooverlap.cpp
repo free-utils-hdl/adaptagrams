@@ -53,8 +53,9 @@ using namespace topology;
 struct Create {
     Create() : ctr(0) {}
     Node* operator() (vpsc::Rectangle* r) {
-        return new Node(ctr,r,new vpsc::Variable(ctr));
+        Node* node = new Node(ctr,r,new vpsc::Variable(ctr));
         ++ctr;
+        return node;
     }
     unsigned ctr;
 };
@@ -88,13 +89,13 @@ void testCase() {
 
     try {
         vpsc::Constraints cs;
-        Edges es; // not used in this test
-        TopologyConstraints t(vpsc::XDIM,nodes,es,nullptr,vs,cs);
+        Edges innerEs; // not used in this test
+        TopologyConstraints t(vpsc::XDIM,nodes,innerEs,nullptr,vs,cs);
         for(Nodes::iterator v=nodes.begin();v!=nodes.end();++v) {
             (*v)->var->desiredPosition=getRand(5);
         }
         t.solve();
-        writeFile(nodes,es,name+"-1.svg");
+        writeFile(nodes,innerEs,name+"-1.svg");
 
         noRectangleOverlaps(rs);
 

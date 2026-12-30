@@ -147,7 +147,7 @@ void test()
 	*/
 }
 
-extern "C" int main(void)
+int main(void)
 {
 	test();
 	return 0;

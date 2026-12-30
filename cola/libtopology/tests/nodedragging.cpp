@@ -50,7 +50,7 @@ string outFName="nodedragging";
 
 topology::Node* addNode(
         topology::Nodes& vs, vpsc::Rectangle* r) {
-    topology::Node *v = new topology::Node(vs.size(), r);
+    topology::Node *v = new topology::Node(static_cast<unsigned>(vs.size()), r);
     vs.push_back(v);
     return v;
 }

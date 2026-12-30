@@ -45,7 +45,7 @@ struct Node {
 	PNodes neighbours;
 	void visit(vector<unsigned> &order) {
 		visited=true;
-        unsigned mid=neighbours.size()/2;
+        unsigned mid=static_cast<unsigned>(neighbours.size()/2);
         for(unsigned i=0;i<mid;i++) {
             if(!neighbours[i]->visited) {
                 neighbours[i]->visit(order);
@@ -59,7 +59,7 @@ struct Node {
         }
 	}
 	void visit_leaves(vector<unsigned> &order) {
-        unsigned mid=neighbours.size()/2;
+        unsigned mid=static_cast<unsigned>(neighbours.size()/2);
         Node *v;
         for(unsigned i=0;i<mid;i++) {
             v=neighbours[i];
@@ -128,7 +128,7 @@ void run_test(
         const char *fname,
         const char *testdesc) {
     vector<vpsc::Rectangle*> rs;
-    unsigned V=startpos.size();
+    unsigned V=static_cast<unsigned>(startpos.size());
     cout << "|V|=" << V << endl;
     //srand(time(nullptr));
     for(unsigned i=0;i<V;i++) {
@@ -139,8 +139,8 @@ void run_test(
     clock_t starttime=clock();
     ConstrainedMajorizationLayout alg(rs,es,nullptr,defaultEdgeLength,
             StandardEdgeLengths,&test);
+    cout << "Solver: ";
     switch(s) {
-        cout << "Solver: ";
         case SGP:
             cout << "Scaled GP" << endl;
             alg.setConstrainedLayout(true);
@@ -181,7 +181,7 @@ void run_test(
     }
 }
 void writeFile(const topology::Nodes& vs, const topology::Edges& es, const string& outputFileName) {
-    const unsigned n=vs.size();
+    const unsigned n=static_cast<unsigned>(vs.size());
     vector<cola::Edge> cedges;
 
     for(unsigned i=0;i<es.size();i++) {
@@ -230,7 +230,7 @@ void writeDunnartFile(const topology::Nodes& vs, const vector<std::pair<unsigned
     for(unsigned int i = 0; i < es.size(); ++i) {
         const std::pair<unsigned int, unsigned int>& edge = es[i];
    
-        int id = i + 1 + vs.size();
+        int id = static_cast<int>(i + 1 + vs.size());
         fprintf(fp,  "<path id=\"%d\" dunnart:srcID=\"%d\" "
                 "dunnart:srcFlags=\"544\" dunnart:dstID=\"%d\" "
                 "dunnart:dstFlags=\"544\" dunnart:directed=\"1\" "

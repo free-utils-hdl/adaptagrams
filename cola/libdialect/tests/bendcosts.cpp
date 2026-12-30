@@ -53,6 +53,7 @@ int main(void) {
     cout << "Cycle bend costs for TLC:" << endl;
     Chain theCycle(graph, cycles[0], true);
     double c[16] = {1, 2, 3, 4, 5, 6, 7, 8, 7, 6, 5, 4, 3, 2, 1, 0};
+    (void) c;  // Avoid warning when COLA_ASSERT() is compiled out.
     for (size_t i = 0; i < 16; ++i) {
         double cost = theCycle.bendCost(LinkShape::TLC, i);
         cout << i << ": " << cost << endl;
@@ -62,6 +63,7 @@ int main(void) {
     cout << "Chain bend costs for TLC:" << endl;
     Chain theChain(graph, chains[0]);
     double c2[7] = {0, 0, 1, 2, 3, 4, 4};
+    (void) c2;  // Avoid warning when COLA_ASSERT() is compiled out.
     for (size_t i = 0; i < 7; ++i) {
         double cost = theChain.bendCost(LinkShape::TLC, i);
         cout << i << ": " << cost << endl;

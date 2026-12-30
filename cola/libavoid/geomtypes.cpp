@@ -144,8 +144,8 @@ ReferencingPolygon::ReferencingPolygon(const Polygon& poly, const Router *router
             {
                 if ((*sh)->id() == poly.ps[i].id)
                 {
-                    const Polygon& poly = (*sh)->polygon();
-                    polyPtr = &poly;
+                    const Polygon& shapePoly = (*sh)->polygon();
+                    polyPtr = &shapePoly;
                     break;
                 }
             }
@@ -333,7 +333,7 @@ Polygon PolygonInterface::offsetPolygon(double offset) const
                     at(i).y + (normals[j].y + normals[i].y) * q);
 
             pt.id = id();
-            pt.vn = newPoly.size();
+            pt.vn = static_cast<unsigned short>(newPoly.size());
             newPoly.ps.push_back(pt);
         }
         else
@@ -345,15 +345,15 @@ Polygon PolygonInterface::offsetPolygon(double offset) const
                     at(i).y + normals[i].y * offset);
 
             pt1.id = id();
-            pt1.vn = newPoly.size();
+            pt1.vn = static_cast<unsigned short>(newPoly.size());
             newPoly.ps.push_back(pt1);
 
             pt2.id = id();
-            pt2.vn = newPoly.size();
+            pt2.vn = static_cast<unsigned short>(newPoly.size());
             newPoly.ps.push_back(pt2);
 
             pt3.id = id();
-            pt3.vn = newPoly.size();
+            pt3.vn = static_cast<unsigned short>(newPoly.size());
             newPoly.ps.push_back(pt3);
         }
         j = i;

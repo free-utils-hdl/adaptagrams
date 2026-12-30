@@ -30,6 +30,8 @@
 #ifndef AVOID_OBSTACLE_H
 #define AVOID_OBSTACLE_H
 
+#include "libavoid/dllexport.h"
+
 #include <list>
 #include <set>
 
@@ -53,7 +55,7 @@ typedef std::list<ConnRef *> ConnRefList;
 // @brief   The Obstacle class represents an obstacle that must be 
 //          routed around.  Superclass of ShapeRef and JunctionRef.
 //
-class Obstacle
+class AVOID_EXPORT Obstacle
 {
     public:
         //! @brief  Obstacle reference constructor.

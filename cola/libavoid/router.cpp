@@ -1778,8 +1778,8 @@ void Router::markPolylineConnectorsNeedingReroutingForDeletedObstacle(
     COLA_ASSERT(SelectiveReroute);
 
     // For each connector...
-    ConnRefList::const_iterator end = connRefs.end();
-    for (ConnRefList::const_iterator it = connRefs.begin(); it != end; ++it)
+    ConnRefList::const_iterator endIt = connRefs.end();
+    for (ConnRefList::const_iterator it = connRefs.begin(); it != endIt; ++it)
     {
         ConnRef *conn = (*it);
 
@@ -2595,10 +2595,10 @@ void Router::outputInstanceToSVG(std::string instanceName)
     fprintf(fp, "<g inkscape:groupmode=\"layer\" "
             "style=\"display: none;\" "
             "inkscape:label=\"IdealJunctions\">\n");
-    for (ObstacleList::iterator obstacleIt = m_obstacles.begin();
-            obstacleIt != m_obstacles.end(); ++obstacleIt)
+    for (ObstacleList::iterator junctionIt = m_obstacles.begin();
+            junctionIt != m_obstacles.end(); ++junctionIt)
     {
-        JunctionRef *junction = dynamic_cast<JunctionRef *> (*obstacleIt);
+        JunctionRef *junction = dynamic_cast<JunctionRef *> (*junctionIt);
         if (junction)
         {
             fprintf(fp, "<circle id=\"idealJunction-%u\" cx=\"%g\" cy=\"%g\" "

@@ -58,13 +58,13 @@ Graph_SP dialect::buildGraphFromTglf(std::string &s) {
 Graph_SP dialect::buildGraphFromTglf(istream &in) {
     Graph_SP graph = std::make_shared<Graph>();
     NodesById nodesByExternalId;
-    unsigned extId;
+    unsigned extId = 0;
     string line;
     unsigned state = 0;
-    double cx, cy, w, h;
-    unsigned i1, i2;
-    char gtc, dir, rel1, rel2;
-    double gap;
+    double cx = 0, cy = 0, w = 0, h = 0;
+    unsigned i1 = 0, i2 = 0;
+    char gtc = 0, dir = 0, rel1 = 0, rel2 = 0;
+    double gap = 0;
     Node_SP node;
     Edge_SP edge;
     while (getline(in, line)) {
@@ -75,7 +75,8 @@ Graph_SP dialect::buildGraphFromTglf(istream &in) {
         // Check for "#" lines.
         if (line == "#") {
             // Time to change state.
-            COLA_ASSERT(++state < 3);
+            ++state;
+            COLA_ASSERT(state < 3);
             // And continue to the next line.
             continue;
         }
@@ -84,7 +85,7 @@ Graph_SP dialect::buildGraphFromTglf(istream &in) {
         switch (state) {
         case 0:
             // NODES
-            COLA_ASSERT(iss >> extId >> cx >> cy >> w >> h);
+            if (!(iss >> extId >> cx >> cy >> w >> h)) continue;
             COLA_ASSERT(w > 0);
             COLA_ASSERT(h > 0);
             node = Node::allocate();
@@ -96,7 +97,7 @@ Graph_SP dialect::buildGraphFromTglf(istream &in) {
             break;
         case 1:
             // LINKS
-            COLA_ASSERT(iss >> i1 >> i2);
+            if (!(iss >> i1 >> i2)) continue;
             edge = Edge::allocate(nodesByExternalId[i1], nodesByExternalId[i2]);
             while (iss >> cx >> cy) {
                 edge->addRoutePoint(cx, cy);
@@ -105,7 +106,7 @@ Graph_SP dialect::buildGraphFromTglf(istream &in) {
             break;
         case 2:
             // SEPCOS
-            COLA_ASSERT(iss >> i1 >> i2 >> gtc >> dir >> rel1 >> rel2 >> gap);
+            if (!(iss >> i1 >> i2 >> gtc >> dir >> rel1 >> rel2 >> gap)) continue;
             id_type j1 = nodesByExternalId[i1]->id(),
                     j2 = nodesByExternalId[i2]->id();
             GapType gt{};

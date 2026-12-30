@@ -75,13 +75,72 @@ Building
 
 The library code is all contained in the `cola` directory of the repository.
 
-We use GNU `automake` to build.  We've tried to make the contents of the
-repository as platform agnostic as possible, so you'll need to call `aclocal`,
-`autoconf`, and `automake` before `configure`.
+The only dependency is [Cairo][cairo] (through cairomm) if debugging SVG output
+is to be included in several example test cases.  The libraries themselves have
+no dependencies.  The build is C++11 by default; cairomm 1.16 and later need
+C++14/17, so configure with `-DCMAKE_CXX_STANDARD=17` (CMake) or
+`CXXFLAGS="-std=gnu++17"` (autotools) to enable the CairoMM output.
 
-The only dependency is [Cairo][cairo] if debugging SVG output is to be included in several example test cases.  The libraries themselves have no dependencies.
+### CMake
 
-Run `./autogen.sh` to compile from scratch.
+```sh
+cmake -S cola -B build
+cmake --build build --parallel
+cmake --install build --prefix /some/prefix
+```
+
+Options (passed to `cmake -S cola -B build`):
+
+* `-DBUILD_TESTING=ON`: build and register the tests (ctest); `-DBUILD_SLOW_TESTS=ON`
+  additionally builds the slow libdialect tests.
+* `-DADAPTAGRAMS_SANITIZE=ON`: build everything with ASan/UBSan (GCC/Clang).
+* `-DADAPTAGRAMS_BENCHMARKS=ON`: build `libavoid_benchmarks` (Google Benchmark is
+  fetched at configure time).
+* `-DAVOID_PROFILE=ON`: time libavoid's routing phases.
+* `-DBUILD_SWIG_PYTHON=ON`: build the SWIG Python extension.
+* `-DBUILD_SHARED_LIBS=ON|OFF`: shared or static libraries (default: shared on
+  Unix, static on Windows).
+
+The root `Makefile` wraps the common commands: `make build`, `make test`,
+`make python`, `make install`, `make uninstall`.  `tools/bench-compare.sh`
+compares two revisions on the libavoid benchmarks; `tools/run-disabled-tests.sh`
+checks that disabled GoogleTest tests still fail.
+
+### GNU automake
+
+The original autotools build is kept working as well.  You'll need to call
+`aclocal`, `autoconf`, and `automake` before `configure`; run `./autogen.sh`
+from `cola` to compile from scratch.  The package version is read from
+`project()` in `cola/CMakeLists.txt`.
+
+### Troubleshooting
+
+* **`ninja: warning: premature end of file; recovering`, and every build
+  rebuilds all targets.**  Ninja records the header dependencies of each
+  object file in `build/.ninja_deps`, an append-only log whose path records
+  carry a checksum of the node index.  If two Ninja processes have written
+  to the same build directory at the same time, the log can end in a record
+  whose index does not match what the loader expects; Ninja then reports
+  `premature end of file; recovering` and only reads up to that record.
+  Everything recorded after it is lost, each output's stored dependency
+  information is out of date (`ninja -d explain` says `stored deps info out
+  of date for ...`), and every run rebuilds from scratch.  Cleaning does not
+  help: `ninja -t clean` (what `cmake --build build --target clean` runs)
+  removes build outputs but leaves `.ninja_deps` and `.ninja_log` alone.
+  To recover, delete the two state files (they are only caches) and build
+  again; after one full rebuild incremental builds work again:
+
+  ```sh
+  rm -f build/.ninja_deps build/.ninja_log
+  cmake --build build --parallel
+  ```
+
+  Removing the build directory works as well, as does the top-level
+  `make clean` (it runs `rm -rf build`); `ninja -C build -t recompact`
+  rewrites the logs from the records that could be read and drops the bad
+  one.  To avoid this, do not run two `ninja` or `cmake --build`
+  invocations on the same build directory at the same time, for example a
+  `clean` while a build is running.
 
 Use from other languages
 ------------------------

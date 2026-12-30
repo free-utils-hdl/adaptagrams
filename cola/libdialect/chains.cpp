@@ -130,7 +130,7 @@ LinkShape dialect::shapeOfLink(Node_SP link) {
     return (LinkShape) s;
 }
 
-const size_t Chain::npos = -1;
+const size_t Chain::npos = static_cast<size_t>(-1);
 
 Chain::Chain(Graph_SP G, std::deque<Node_SP> nodes, bool isCycle)
     : m_graph(G),
@@ -278,14 +278,14 @@ double Chain::bendCost(LinkShape bendType, size_t i0) const {
     //     each a unit distance from centre of node i0.
     Point p, q;
     if (i0 % 2 == 1) {
-        Node_SP u = getNode(i0 - 1),
-                w = getNode(i0 + 1);
+        Node_SP u = getNode(static_cast<int>(i0 - 1)),
+                w = getNode(static_cast<int>(i0 + 1));
         p = u->getCentre();
         q = w->getCentre();
     } else {
-        Node_SP u = getNode(i0 - 2),
-                v = getNode(i0),
-                w = getNode(i0 + 2);
+        Node_SP u = getNode(static_cast<int>(i0 - 2)),
+                v = getNode(static_cast<int>(i0)),
+                w = getNode(static_cast<int>(i0 + 2));
         Point r = u->getCentre(),
               s = v->getCentre(),
               t = w->getCentre();
@@ -307,6 +307,8 @@ double Chain::bendCost(LinkShape bendType, size_t i0) const {
     double cost;
     // Want a little helper function for checking angle ranges.
     std::function<void(double, double)> check = [](double a, double L)->void{
+        (void) a;
+        (void) L;
         COLA_ASSERT(-L < a && a <= L);
     };
     if (m_isCycle) {
@@ -572,9 +574,9 @@ void Chain::takeShapeBasedConfiguration(void) {
     for (auto p : configSeq) {
         // Get the edge to be configured, and the nodes u, v that come before and after it in the chain, resp.
         size_t k = 2*j + 1;
-        Edge_SP edge = getEdge(k);
-        Node_SP u = getNode(k - 1),
-                v = getNode(k + 1);
+        Edge_SP edge = getEdge(static_cast<int>(k));
+        Node_SP u = getNode(static_cast<int>(k - 1)),
+                v = getNode(static_cast<int>(k + 1));
         id_type uid = u->id(),
                 vid = v->id();
         if (p.first == p.second) {

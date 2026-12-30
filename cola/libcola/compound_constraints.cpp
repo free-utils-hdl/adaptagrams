@@ -131,7 +131,7 @@ void BoundaryConstraint::generateVariables(const vpsc::Dim dim,
     {
         // Just one variable is generated, associated with the position
         // of the boundary.  This variable can float freely.
-        variable = new vpsc::Variable(vars.size(), position, freeWeight);
+        variable = new vpsc::Variable(static_cast<int>(vars.size()), position, freeWeight);
         vars.push_back(variable);
     }
 }
@@ -263,7 +263,7 @@ void AlignmentConstraint::generateVariables(const vpsc::Dim dim,
     if (dim == _primaryDim)
     {
         // Variable representing the position of a guideline.
-        variable = new vpsc::Variable(vars.size(), _position, freeWeight);
+        variable = new vpsc::Variable(static_cast<int>(vars.size()), _position, freeWeight);
         if (_isFixed) 
         {
             variable->fixedDesiredPosition = true;
@@ -585,12 +585,12 @@ unsigned SeparationConstraint::right(void) const
 }
 
 
-void SeparationConstraint::setSeparation(double gap) 
+void SeparationConstraint::setSeparation(double newGap) 
 {
-    this->gap = gap;
+    this->gap = newGap;
     if (vpscConstraint != nullptr) 
     {
-        vpscConstraint->gap = gap;
+        vpscConstraint->gap = newGap;
     }
 }
 
@@ -846,9 +846,9 @@ MultiSeparationConstraint::getCurrSubConstraintAlternatives(
 }
 
 
-void MultiSeparationConstraint::setSeparation(double sep) 
+void MultiSeparationConstraint::setSeparation(double newSep) 
 { 
-    this->sep = sep;
+    this->sep = newSep;
 }
 
 
@@ -909,9 +909,9 @@ void DistributionConstraint::generateVariables(const vpsc::Dim dim,
 }
 
 
-void DistributionConstraint::setSeparation(double sep) 
+void DistributionConstraint::setSeparation(double newSep) 
 {
-    this->sep = sep;
+    this->sep = newSep;
 }
 
 
@@ -1363,14 +1363,14 @@ void PageBoundaryConstraints::generateVariables(const vpsc::Dim dim,
     // create 2 dummy vars, based on the dimension we are in
     if (leftWeight[dim]) 
     {
-        vars.push_back(vl[dim] = new vpsc::Variable(vars.size(), 
+        vars.push_back(vl[dim] = new vpsc::Variable(static_cast<int>(vars.size()), 
                     leftMargin[dim], leftWeight[dim]));
         vl[dim]->fixedDesiredPosition = true;
     }
     
     if (rightWeight[dim]) 
     {
-        vars.push_back(vr[dim] = new vpsc::Variable(vars.size(), 
+        vars.push_back(vr[dim] = new vpsc::Variable(static_cast<int>(vars.size()), 
                     rightMargin[dim], rightWeight[dim]));
         vr[dim]->fixedDesiredPosition = true;
     }

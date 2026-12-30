@@ -367,10 +367,10 @@ void IncSolver::splitBlocks() {
             f<<"    found split point: "<<*v<<" lm="<<v->lm<<endl;
 #endif
             splitCnt++;
-            Block *b = v->left->block, *l=nullptr, *r=nullptr;
+            Block *blk = v->left->block, *l=nullptr, *r=nullptr;
             COLA_ASSERT(v->left->block == v->right->block);
-            //double pos = b->posn;
-            b->split(l,r,v);
+            //double pos = blk->posn;
+            blk->split(l,r,v);
             //l->posn=r->posn=pos;
             //l->wposn = l->posn * l->weight;
             //r->wposn = r->posn * r->weight;
@@ -378,7 +378,7 @@ void IncSolver::splitBlocks() {
             r->updateWeightedPosition();
             bs->insert(l);
             bs->insert(r);
-            b->deleted=true;
+            blk->deleted=true;
             COLA_ASSERT(!v->active);
             inactive.push_back(v);
 #ifdef LIBVPSC_LOGGING
@@ -453,23 +453,23 @@ struct node {
     set<node*> out;
 };
 // useful in debugging - cycles would be BAD
-bool Solver::constraintGraphIsCyclic(const unsigned n, Variable* const vs[]) {
+bool Solver::constraintGraphIsCyclic(const unsigned numVars, Variable* const variables[]) {
     map<Variable*, node*> varmap;
     vector<node*> graph;
-    for(unsigned i=0;i<n;i++) {
+    for(unsigned i=0;i<numVars;i++) {
         node *u=new node;
         graph.push_back(u);
-        varmap[vs[i]]=u;
+        varmap[variables[i]]=u;
     }
-    for(unsigned i=0;i<n;i++) {
-        for(vector<Constraint*>::iterator c=vs[i]->in.begin();c!=vs[i]->in.end();++c) {
+    for(unsigned i=0;i<numVars;i++) {
+        for(vector<Constraint*>::iterator c=variables[i]->in.begin();c!=variables[i]->in.end();++c) {
             Variable *l=(*c)->left;
-            varmap[vs[i]]->in.insert(varmap[l]);
+            varmap[variables[i]]->in.insert(varmap[l]);
         }
 
-        for(vector<Constraint*>::iterator c=vs[i]->out.begin();c!=vs[i]->out.end();++c) {
+        for(vector<Constraint*>::iterator c=variables[i]->out.begin();c!=variables[i]->out.end();++c) {
             Variable *r=(*c)->right;
-            varmap[vs[i]]->out.insert(varmap[r]);
+            varmap[variables[i]]->out.insert(varmap[r]);
         }
     }
     while(graph.size()>0) {

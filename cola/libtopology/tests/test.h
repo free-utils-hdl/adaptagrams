@@ -53,7 +53,7 @@ void generateRandomRects(unsigned n, vpsc::Rectangles &rs) {
 
 topology::Node* addNode(Nodes& vs, double x, double y, double w, double h) {
     vpsc::Rectangle* r = new vpsc::Rectangle(x,x+w,y,y+h);
-    topology::Node *v = new topology::Node(vs.size(), r, new vpsc::Variable(vs.size()));
+    topology::Node *v = new topology::Node(static_cast<unsigned>(vs.size()), r, new vpsc::Variable(static_cast<int>(vs.size())));
     vs.push_back(v);
     return v;
 }
@@ -81,7 +81,7 @@ void noRectOverlaps(const vpsc::Rectangles& rs) {
 	}
 }
 void writeFile(const topology::Nodes& vs, const Edges& es, const string& outputFileName) {
-    const unsigned n=vs.size();
+    const unsigned n=static_cast<unsigned>(vs.size());
     vector<cola::Edge> cedges;
 
     for(unsigned i=0;i<es.size();i++) {
@@ -113,6 +113,7 @@ void writeFile(const topology::Nodes& vs, const Edges& es, const string& outputF
 }
 void check(const TopologyConstraints& t, valarray<double>& g, cola::SparseMap& h,
         double* eg, double* eh) {
+    (void) g; (void) h; (void) eg; (void) eh;
     for(unsigned i=0;i<t.n;++i) {
         //printf("g[%d]=%f,eg[%d]=%f\n",i,g[i],i,expectedG[i]);
         assert(fabs(g[i]-eg[i])<1e-4);
@@ -125,7 +126,7 @@ void check(const TopologyConstraints& t, valarray<double>& g, cola::SparseMap& h
     }
 }
 void setVariableDesiredPositions(vpsc::Variables& vs, const cola::DesiredPositionsInDim& des, valarray<double>& coords) {
-    unsigned n=coords.size();
+    unsigned n=static_cast<unsigned>(coords.size());
     assert(vs.size()>=n);
     for(unsigned i=0;i<n;++i) {
         vpsc::Variable* v=vs[i];

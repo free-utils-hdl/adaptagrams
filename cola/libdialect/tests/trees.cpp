@@ -56,6 +56,7 @@ int main(void) {
         "Rank 4: 7\n"
         "Rank 5: 9^ 10^ 11^ 12^\n"
         "Isom: 0,0,0,0:1:0;1:0,1,1:0,1\n";
+    (void) expected;
     COLA_ASSERT(rep == expected);
 
     // Now build a new Tree off the same Graph, but naming a different Node as root.
@@ -69,6 +70,7 @@ int main(void) {
         "Rank 1: 7\n"
         "Rank 2: 9^ 10^ 11^ 12^\n"
         "Isom: 0,0,0,0:1\n";
+    (void) e2;
     COLA_ASSERT(rep == e2);
 
     // Try symmetric layout.

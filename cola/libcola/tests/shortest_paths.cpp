@@ -68,7 +68,7 @@ int
 main(void)
 {
     bool dump=false;
-    srand(time(0));
+    srand(static_cast<unsigned int>(time(0)));
 #ifdef TEST_AGAINST_BOOST
     typedef adjacency_list<vecS, vecS, undirectedS, no_property,
       property< edge_weight_t, double, property< edge_weight2_t, double > > > Graph;
@@ -76,7 +76,7 @@ main(void)
 #endif
     unsigned V = 100;
     vector<shortest_paths::Edge> es = random_graph(V);
-    unsigned E=es.size();
+    unsigned E=static_cast<unsigned>(es.size());
     cout << "  Test graph |V|="<<V<<",|E|="<<E<<endl;
     valarray<double> weights(E);
     for(unsigned i=0;i<E;i++) {

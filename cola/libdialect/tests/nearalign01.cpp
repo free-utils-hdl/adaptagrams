@@ -46,6 +46,7 @@ int main(void) {
     NodesById ignore;
     AlignmentTable atab(*graph, ignore);
     size_t sc = doNearAlignments(*graph, atab, ignore, opts);
+    (void) sc;
     COLA_ASSERT(sc == 2);
     writeStringToFile(graph->writeTglf(), "output/" "nearalign01_" "01_nearalign.tglf");
     graph->destress();

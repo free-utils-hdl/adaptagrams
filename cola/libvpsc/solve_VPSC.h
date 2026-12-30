@@ -85,7 +85,7 @@ protected:
 	void copyResult();
 private:
 	void refine();
-	bool constraintGraphIsCyclic(const unsigned n, Variable* const vs[]);
+	bool constraintGraphIsCyclic(const unsigned numVars, Variable* const variables[]);
 	bool blockGraphIsCyclic();
 };
 

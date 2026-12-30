@@ -66,6 +66,7 @@ int main(void) {
     for (Graph_SP g : allGraphs) {
         for (auto p : g->getNodeLookup()) {
             Node_SP &u = p.second;
+            (void) u;
             if (rootIds.find(p.first) != end) {
                 cout << "Node " << p.first << " is root." << endl;
                 COLA_ASSERT(u->isRoot());

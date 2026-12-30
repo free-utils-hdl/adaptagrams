@@ -5,6 +5,7 @@
 
 void outputDiagram(Avoid::Router * router)
 {
+    (void) router;
 	static int counter = 0;
 	std::ostringstream os;
 	os << (++counter);
@@ -95,38 +96,39 @@ int test()
 	
 	end1_0 = Avoid::ConnEnd(shape0_646972128, 1);
 	end2_0 = Avoid::ConnEnd(junction0_16268769);
-	Avoid::ConnRef * conn0_64950216 = new Avoid::ConnRef(router0, end1_0, end2_0, 64950216);
+	new Avoid::ConnRef(router0, end1_0, end2_0, 64950216);
 	end1_0 = Avoid::ConnEnd(junction0_16268769);
 	end2_0 = Avoid::ConnEnd(shape0_478041183, 7);
-	Avoid::ConnRef * conn0_278089510 = new Avoid::ConnRef(router0, end1_0, end2_0, 278089510);
+	new Avoid::ConnRef(router0, end1_0, end2_0, 278089510);
 	end1_0 = Avoid::ConnEnd(shape0_241539284, 1);
 	end2_0 = Avoid::ConnEnd(junction0_16268769);
-	Avoid::ConnRef * conn0_41268690 = new Avoid::ConnRef(router0, end1_0, end2_0, 41268690);
+	new Avoid::ConnRef(router0, end1_0, end2_0, 41268690);
 
 	end1_0 = Avoid::ConnEnd(shape0_478041183, 9);
 	end2_0 = Avoid::ConnEnd(junction0_142222080);
-	Avoid::ConnRef * conn0_60256130 = new Avoid::ConnRef(router0, end1_0, end2_0, 60256130);
+	new Avoid::ConnRef(router0, end1_0, end2_0, 60256130);
 	end1_0 = Avoid::ConnEnd(shape0_478041183, 3);
 	end2_0 = Avoid::ConnEnd(junction0_142222080);
-	Avoid::ConnRef * conn0_73835204 = new Avoid::ConnRef(router0, end1_0, end2_0, 73835204);
+	new Avoid::ConnRef(router0, end1_0, end2_0, 73835204);
 	end1_0 = Avoid::ConnEnd(shape0_478041183, 4);
 	end2_0 = Avoid::ConnEnd(junction0_142222080);
-	Avoid::ConnRef * conn0_93872527 = new Avoid::ConnRef(router0, end1_0, end2_0, 93872527);
+	new Avoid::ConnRef(router0, end1_0, end2_0, 93872527);
 
 	end1_0 = Avoid::ConnEnd(shape0_53041512, 1);
 	end2_0 = Avoid::ConnEnd(junction0_471289251);
-	Avoid::ConnRef * conn0_448284384 = new Avoid::ConnRef(router0, end1_0, end2_0, 448284384);
+	new Avoid::ConnRef(router0, end1_0, end2_0, 448284384);
 	end1_0 = Avoid::ConnEnd(shape0_478041183, 1);
 	end2_0 = Avoid::ConnEnd(junction0_471289251);
-	Avoid::ConnRef * conn0_392836745 = new Avoid::ConnRef(router0, end1_0, end2_0, 392836745);
+	new Avoid::ConnRef(router0, end1_0, end2_0, 392836745);
 	end1_0 = Avoid::ConnEnd(shape0_241539284, 2);
 	end2_0 = Avoid::ConnEnd(junction0_471289251);
-	Avoid::ConnRef * conn0_836242673 = new Avoid::ConnRef(router0, end1_0, end2_0, 836242673);
+	new Avoid::ConnRef(router0, end1_0, end2_0, 836242673);
 
 	router0->processTransaction();
 
 	newanddeletedobjects_0 = router0->newAndDeletedObjectListsFromHyperedgeImprovement();
 	outputDiagram(router0);
+    router0->outputDiagramSVG("hyperedgeRerouting01_before");
 	
 	junction0_16268769->setPositionFixed(false);
 	junction0_142222080->setPositionFixed(false);
@@ -138,13 +140,14 @@ int test()
 	
 	router0->processTransaction();
 	outputDiagram(router0);
+    router0->outputDiagramSVG("hyperedgeRerouting01_after");
 
     int result = router0->existsInvalidOrthogonalPaths();
     delete router0;
     return result;
 }
 
-extern "C" int main(int argc, char* argv[])
+int main()
 {
 	return test();
 }

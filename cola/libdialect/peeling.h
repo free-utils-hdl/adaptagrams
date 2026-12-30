@@ -57,7 +57,7 @@ public:
     static PeeledNode_SP allocate(const Node &node) { return PeeledNode_SP(new PeeledNode(node)); }
 
     //! @brief  Copy-assignment operator
-    PeeledNode &operator=(const PeeledNode&) = default;
+    PeeledNode &operator=(const PeeledNode&) = delete;
 
     //! @brief  Destructor
     virtual ~PeeledNode(void) = default;

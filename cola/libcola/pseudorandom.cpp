@@ -28,7 +28,7 @@ PseudoRandom::PseudoRandom(double s)
       c(2531011),
       m(2147483648),
       range(32767),
-      seed(s)
+      seed(static_cast<unsigned int>(s))
 {
 }
 

@@ -103,7 +103,7 @@ private:
 	bool canFollowRight(Constraint const* c, Variable const* last) const;
 	void populateSplitBlock(Block *b, Variable* v, Variable const* u);
 	void addVariable(Variable* v);
-	void setUpConstraintHeap(PairingHeap<Constraint*,CompareConstraints>* &h,bool in);
+	void setUpConstraintHeap(PairingHeap<Constraint*,CompareConstraints>* &h,bool isIn);
 
     // Parent container, that holds the blockTimeCtr.
     Blocks *blocks;

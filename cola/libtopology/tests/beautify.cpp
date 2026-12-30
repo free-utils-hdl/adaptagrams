@@ -132,7 +132,7 @@ vector<Edge> random_dag(unsigned depth, unsigned maxbranch, unsigned &V,
 void removeoverlaps(vpsc::Rectangles &rs, bool bothaxes) {
 	double xBorder=0, yBorder=0;
     static const double EXTRA_GAP=1e-5;
-	unsigned n=rs.size();
+	unsigned n=static_cast<unsigned>(rs.size());
 	try {
 		// The extra gap avoids numerical imprecision problems
 		Rectangle::setXBorder(xBorder+EXTRA_GAP);
@@ -230,11 +230,11 @@ void makeFeasible(vpsc::Rectangles& rs, vector<cola::Edge>& edges,
         unsigned int shapeID = i + 1;
         new Avoid::ShapeRef(router, shapeRect, shapeID);
     }
-    Avoid::ConnRef *connRefs[edges.size()];
+    std::vector<Avoid::ConnRef *> connRefs(edges.size());
     for(unsigned i=0;i<edges.size();++i)
     {
         cola::Edge e=edges[i];
-        unsigned int connID = i + rs.size() + 1;
+        unsigned int connID = static_cast<unsigned int>(i + rs.size() + 1);
         Rectangle* r0=rs[e.first], *r1=rs[e.second];
         Avoid::Point srcPt(r0->getCentreX(),r0->getCentreY());
         Avoid::Point dstPt(r1->getCentreX(),r1->getCentreY());
@@ -284,8 +284,7 @@ int main() {
     unsigned V;
     CompoundConstraints cx,cy;
 
-    int seed = time(nullptr);
-    seed=1207906420;
+    int seed = 1207906420;
     //seed=1207920674;
     //seed=1207982613;
     //seed=1207984219;

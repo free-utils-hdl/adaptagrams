@@ -119,6 +119,7 @@ PlaneMap Compass::getRotationFunction(CardinalDir fromDir, CardinalDir toDir) {
         // Cannot happen.
         COLA_ASSERT(false);
     }
+    return [](const Point &p)->Point{return p;};
 }
 
 InplacePlaneMap Compass::getInplaceRotationFunction(CardinalDir fromDir, CardinalDir toDir) {
@@ -139,6 +140,7 @@ InplacePlaneMap Compass::getInplaceRotationFunction(CardinalDir fromDir, Cardina
         // Cannot happen.
         COLA_ASSERT(false);
     }
+    return [](Point &p)->void{COLA_UNUSED(p);};
 }
 
 Point Compass::vectorSigns(CompassDir d) {
@@ -154,6 +156,7 @@ Point Compass::vectorSigns(CompassDir d) {
     default:
         COLA_ASSERT(false);
     }
+    return Point(0, 0);
 }
 
 const CardinalDirs Compass::cwCards{
@@ -254,6 +257,7 @@ std::string Compass::dirToString(CompassDir d) {
     default :
         COLA_ASSERT(false);
     }
+    return std::string();
 }
 
 std::string Compass::cardToString(CardinalDir d) {
@@ -265,6 +269,7 @@ std::string Compass::cardToString(CardinalDir d) {
     default:
         COLA_ASSERT(false);
     }
+    return std::string();
 }
 
 const double LineSegment::EPSILON = 0.1;

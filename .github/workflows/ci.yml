@@ -1,0 +1,166 @@
+name: CI
+
+on:
+  push:
+    branches: [master, aksem]
+  pull_request:
+  workflow_dispatch:
+
+defaults:
+  run:
+    shell: bash
+
+jobs:
+  build:
+    name: build (${{ matrix.name }})
+    runs-on: ${{ matrix.os }}
+    strategy:
+      fail-fast: false
+      matrix:
+        include:
+          - name: ubuntu-latest
+            os: ubuntu-latest
+            toolchain: unix
+          - name: macos-26
+            os: macos-26
+            toolchain: unix
+          - name: macos-15-intel
+            os: macos-15-intel
+            toolchain: unix
+          - name: windows-ucrt64
+            os: windows-2025
+            toolchain: ucrt64
+          - name: windows-msvc-x64
+            os: windows-latest
+            toolchain: msvc
+            arch: x64
+          - name: windows-msvc-arm64
+            os: windows-11-arm
+            toolchain: msvc
+            arch: ARM64
+    steps:
+      - uses: actions/checkout@v7
+
+      - if: matrix.toolchain == 'ucrt64'
+        uses: msys2/setup-msys2@v2
+        with:
+          msystem: UCRT64
+          update: false
+          install: >-
+            mingw-w64-ucrt-x86_64-gcc
+            mingw-w64-ucrt-x86_64-cmake
+            mingw-w64-ucrt-x86_64-ninja
+
+      - name: Build (CMake, Release)
+        if: matrix.toolchain == 'unix'
+        run: |
+          jobs="$(nproc 2>/dev/null || sysctl -n hw.ncpu 2>/dev/null || echo 4)"
+          echo "Using $jobs parallel jobs"
+          cmake -S cola -B build -DCMAKE_BUILD_TYPE=Release
+          cmake --build build --config Release --parallel "$jobs"
+
+      - name: Run unit tests (CMake, Debug)
+        if: matrix.toolchain == 'unix'
+        run: |
+          jobs="$(nproc 2>/dev/null || sysctl -n hw.ncpu 2>/dev/null || echo 4)"
+          echo "Using $jobs parallel jobs"
+          cmake -S cola -B build_tests -DBUILD_TESTING=ON
+          cmake --build build_tests --config Debug --parallel "$jobs"
+          ctest --test-dir build_tests -C Debug --output-on-failure
+
+      - name: Install and uninstall smoke test
+        if: matrix.toolchain == 'unix'
+        run: |
+          cmake --install build --prefix "$PWD/install"
+          cmake --build build --target uninstall
+          if [ -e install ]; then
+            echo "install directory still exists after uninstall"
+            find install
+            exit 1
+          fi
+
+      - name: Build and test (UCRT64, Debug)
+        if: matrix.toolchain == 'ucrt64'
+        shell: msys2 {0}
+        run: |
+          cmake -S cola -B build -G Ninja -DCMAKE_BUILD_TYPE=Debug -DBUILD_TESTING=ON
+          cmake --build build --parallel 4
+          ctest --test-dir build --output-on-failure
+
+      - name: Build and test (UCRT64, Release)
+        if: matrix.toolchain == 'ucrt64'
+        shell: msys2 {0}
+        run: |
+          cmake -S cola -B build_release -G Ninja -DCMAKE_BUILD_TYPE=Release -DBUILD_TESTING=ON
+          cmake --build build_release --parallel 4
+          ctest --test-dir build_release --output-on-failure
+
+      - name: Configure (MSVC)
+        if: matrix.toolchain == 'msvc'
+        run: |
+          cmake -S cola -B build_msvc -DBUILD_TESTING=ON -A ${{ matrix.arch }}
+
+      - name: Build and test (MSVC, Debug)
+        if: matrix.toolchain == 'msvc'
+        run: |
+          cmake --build build_msvc --config Debug --parallel 4
+          ctest --test-dir build_msvc -C Debug --output-on-failure
+
+      - name: Build and test (MSVC, Release)
+        if: matrix.toolchain == 'msvc'
+        run: |
+          cmake --build build_msvc --config Release --parallel 4
+          ctest --test-dir build_msvc -C Release --output-on-failure
+
+  autotools:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v7
+
+      - name: Install autotools
+        run: |
+          sudo apt-get update
+          sudo apt-get install -y autoconf automake libtool pkg-config libcairomm-1.16-dev
+
+      - name: Build and test (autotools)
+        run: |
+          cd cola
+          ./autogen.sh
+          ./configure
+          jobs="$(nproc 2>/dev/null || echo 4)"
+          echo "Using $jobs parallel jobs"
+          make -j"$jobs"
+          make check -j"$jobs"
+
+      - name: Build libcola with CairoMM (C++17)
+        run: |
+          cmake -S cola -B build_cairo -DCMAKE_BUILD_TYPE=Release -DCMAKE_CXX_STANDARD=17
+          cmake --build build_cairo --target cola --parallel 4
+
+  bindings:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v7
+
+      - name: Install SWIG and Java
+        run: sudo apt-get update && sudo apt-get install -y swig default-jdk
+
+      - name: Build static libraries and SWIG Python extension
+        run: |
+          cmake -S cola -B build -DBUILD_SHARED_LIBS=OFF \
+            -DBUILD_SWIG_PYTHON=ON \
+            -DPython_EXECUTABLE="$(command -v python3)"
+          cmake --build build --parallel 4
+          cmake --install build --prefix "$PWD/install"
+
+      - name: Import the Python extension
+        run: |
+          pydir=$(dirname "$(dirname "$(find install -name adaptagrams.py | head -n 1)")")
+          PYTHONPATH="$pydir" python3 -c \
+            'from adaptagrams import adaptagrams as a; r=a.Router(a.OrthogonalRouting); print("python swig ok:", r)'
+
+      - name: Build and load the Java bindings
+        run: |
+          cd cola
+          make -f Makefile-swig-java check \
+            LIBS="../build/libcola.a ../build/libavoid.a ../build/libvpsc.a ../build/libtopology.a ../build/libdialect.a"

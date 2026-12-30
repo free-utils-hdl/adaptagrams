@@ -142,7 +142,7 @@ Tree::Tree(Graph_SP G, Node_SP root)
         m_leavesByRank.push_back(leaves_r);
         m_nonleavesByRank.push_back(nonleaves_r);
         // Update the breadth.
-        if (n > m_breadth) m_breadth = n;
+        if (n > m_breadth) m_breadth = static_cast<unsigned>(n);
     }
     // Clear and initialize rank bounds.
     clearRankBounds();
@@ -596,7 +596,7 @@ Node_SP Tree::buildRootlessBox(CardinalDir growthDir) const {
     // ULC of box shifts right by root node's width.
     case CardinalDir::EAST:
         x += rootW;
-        // Do not break. Flow through to WEST case...
+        // fall through
     case CardinalDir::WEST:
         w -= rootW;
         break;
@@ -605,7 +605,7 @@ Node_SP Tree::buildRootlessBox(CardinalDir growthDir) const {
     // ULC of box shifts down by root node's height.
     case CardinalDir::SOUTH:
         y += rootH;
-        // Do not break. Flow through to NORTH case...
+        // fall through
     case CardinalDir::NORTH:
         h -= rootH;
         break;
@@ -663,7 +663,8 @@ void Tree::addNetworkToRoutingAdapter(RoutingAdapter &ra, TreeRoutingType trt, G
                 down = Compass::cardFlip(up);
     Avoid::ConnDirFlags upperDirs = Compass::libavoidConnDirs.at(down),
                         ordinalRootDirs = Avoid::ConnDirAll ^ upperDirs,
-                        lowerDirs = trt >= TreeRoutingType::MONOTONIC ? ordinalRootDirs : Compass::libavoidConnDirs.at(up);
+                        lowerDirs = trt >= TreeRoutingType::MONOTONIC ? ordinalRootDirs :
+                                static_cast<Avoid::ConnDirFlags>(Compass::libavoidConnDirs.at(up));
     EdgeConnDirs dirs{lowerDirs, upperDirs};
     EdgeConnDirs rev{upperDirs, lowerDirs};
     EdgeConnDirs rootDirs{ordinalRootDirs, upperDirs};
@@ -749,13 +750,19 @@ void Tree::addConstraints(Graph &G, bool alignRoot) {
     // Prepare functions and constants based on our growth direction.
     bool isVertical = Compass::isVerticalCard(m_growthDir);
     // Function to compare Nodes by their transverse coordinate:
-    std::function<bool(Node_SP, Node_SP)> transCoordCmp = isVertical ?
-                [](const Node_SP &a, const Node_SP &b)->bool{ return a->getCentre().x < b->getCentre().x; } :
-                [](const Node_SP &a, const Node_SP &b)->bool{ return a->getCentre().y < b->getCentre().y; } ;
+    std::function<bool(Node_SP, Node_SP)> transCoordCmp;
+    if (isVertical) {
+        transCoordCmp = [](const Node_SP &a, const Node_SP &b)->bool{ return a->getCentre().x < b->getCentre().x; };
+    } else {
+        transCoordCmp = [](const Node_SP &a, const Node_SP &b)->bool{ return a->getCentre().y < b->getCentre().y; };
+    }
     // Funciton to compare Nodes by their axial dimension:
-    std::function<bool(Node_SP, Node_SP)> axialMeasureCmp = isVertical ?
-                [](const Node_SP &a, const Node_SP &b)->bool{ return a->getDimensions().second < b->getDimensions().second; } :
-                [](const Node_SP &a, const Node_SP &b)->bool{ return a->getDimensions().first < b->getDimensions().first; } ;
+    std::function<bool(Node_SP, Node_SP)> axialMeasureCmp;
+    if (isVertical) {
+        axialMeasureCmp = [](const Node_SP &a, const Node_SP &b)->bool{ return a->getDimensions().second < b->getDimensions().second; };
+    } else {
+        axialMeasureCmp = [](const Node_SP &a, const Node_SP &b)->bool{ return a->getDimensions().first < b->getDimensions().first; };
+    }
     // The direction in which to separate Nodes belonging to a common rank:
     CardinalDir intraRankSepDir = isVertical ? CardinalDir::EAST : CardinalDir::SOUTH;
     // The direction in which to separate Nodes belonging to neighbouring ranks:
@@ -861,11 +868,14 @@ void Tree::addBufferNodesAndConstraints(Graph &G, NodesById &bufferNodes) {
     // Pads on outsides of ranks:
     bool isVertical = Compass::isVerticalCard(m_growthDir);
     // Function to compare Nodes by their transverse coordinate:
-    std::function<bool(Node_SP, Node_SP)> transCoordCmp = isVertical ?
-                [](const Node_SP &a, const Node_SP &b)->bool{ return a->getCentre().x < b->getCentre().x; } :
-                [](const Node_SP &a, const Node_SP &b)->bool{ return a->getCentre().y < b->getCentre().y; } ;
-    for (auto it = std::next(m_nodesByRank.begin()); it != m_nodesByRank.end(); ++it) {
-        Nodes rank = *it;
+    std::function<bool(Node_SP, Node_SP)> transCoordCmp;
+    if (isVertical) {
+        transCoordCmp = [](const Node_SP &a, const Node_SP &b)->bool{ return a->getCentre().x < b->getCentre().x; };
+    } else {
+        transCoordCmp = [](const Node_SP &a, const Node_SP &b)->bool{ return a->getCentre().y < b->getCentre().y; };
+    }
+    for (auto rankIt = std::next(m_nodesByRank.begin()); rankIt != m_nodesByRank.end(); ++rankIt) {
+        Nodes rank = *rankIt;
         std::sort(rank.begin(), rank.end(), transCoordCmp);
         Node_SP first = rank.front(),
                 last  = rank.back();

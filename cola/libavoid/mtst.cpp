@@ -287,12 +287,12 @@ void MinimumTerminalSpanningTree::constructSequential(void)
     TIMER_START(router, tmHyperedgeForest);
 
     // Vertex heap for extended Dijkstra's algorithm.
-    std::vector<VertInf *> vHeap;
-    HeapCmpVertInf vHeapCompare;
+    std::vector<VertInf *> vertexHeap;
+    HeapCmpVertInf vertexHeapCompare;
 
     // Bridging edge heap for the extended Kruskal's algorithm.
-    std::vector<EdgeInf *> beHeap;
-    CmpEdgeInf beHeapCompare;
+    std::vector<EdgeInf *> edgeHeap;
+    CmpEdgeInf edgeHeapCompare;
 
 #ifdef DEBUGHANDLER
     if (router->debugHandler())
@@ -319,21 +319,21 @@ void MinimumTerminalSpanningTree::constructSequential(void)
         // This is a terminal, set a distance of zero.
         t->sptfDist = 0;
         makeSet(t);
-        vHeap.push_back(t);
+        vertexHeap.push_back(t);
 
     }
-    std::make_heap(vHeap.begin(), vHeap.end(), vHeapCompare);
+    std::make_heap(vertexHeap.begin(), vertexHeap.end(), vertexHeapCompare);
 
     // Shortest path terminal forest construction
     //
-    while ( ! vHeap.empty() )
+    while ( ! vertexHeap.empty() )
     {
         // Take the lowest vertex from heap.
-        VertInf *u = vHeap.front();
+        VertInf *u = vertexHeap.front();
 
         // Pop the lowest vertex off the heap.
-        std::pop_heap(vHeap.begin(), vHeap.end(), vHeapCompare);
-        vHeap.pop_back();
+        std::pop_heap(vertexHeap.begin(), vertexHeap.end(), vertexHeapCompare);
+        vertexHeap.pop_back();
 
         // For each edge from this vertex...
         EdgeInfList& visList = (!isOrthogonal) ? u->visList : u->orthogVisList;
@@ -396,8 +396,8 @@ void MinimumTerminalSpanningTree::constructSequential(void)
                     extraVertex->sptfDist = bendPenalty + u->sptfDist;
                     extraVertex->pathNext = u;
                     extraVertex->setSPTFRoot(u->sptfRoot());
-                    vHeap.push_back(extraVertex);
-                    std::push_heap(vHeap.begin(), vHeap.end(), vHeapCompare);
+                    vertexHeap.push_back(extraVertex);
+                    std::push_heap(vertexHeap.begin(), vertexHeap.end(), vertexHeapCompare);
                 }
                 // Add a copy of the ignored edge to the dummy node, so it
                 // may be explored later.
@@ -415,8 +415,8 @@ void MinimumTerminalSpanningTree::constructSequential(void)
                 v->sptfDist = newCost;
                 v->pathNext = u;
                 v->setSPTFRoot(u->sptfRoot());
-                vHeap.push_back(v);
-                std::push_heap(vHeap.begin(), vHeap.end(), vHeapCompare);
+                vertexHeap.push_back(v);
+                std::push_heap(vertexHeap.begin(), vertexHeap.end(), vertexHeapCompare);
 #ifdef DEBUGHANDLER
                 if (router->debugHandler())
                 {
@@ -439,7 +439,7 @@ void MinimumTerminalSpanningTree::constructSequential(void)
                         (*edge)->m_vert2->sptfDist + secondJoinCost +
                         (*edge)->getDist();
                 (*edge)->setMtstDist(cost);
-                beHeap.push_back(*edge);
+                edgeHeap.push_back(*edge);
 
 #ifdef DEBUGHANDLER
                 if (router->debugHandler())
@@ -451,21 +451,21 @@ void MinimumTerminalSpanningTree::constructSequential(void)
         }
     }
     // Make the bridging edge heap.
-    std::make_heap(beHeap.begin(), beHeap.end(), beHeapCompare);
+    std::make_heap(edgeHeap.begin(), edgeHeap.end(), edgeHeapCompare);
     TIMER_STOP(router);
 
     // Next, perform extended Kruskal's algorithm
     // ==========================================
     //
     TIMER_START(router, tmHyperedgeMTST);
-    while ( ! beHeap.empty() )
+    while ( ! edgeHeap.empty() )
     {
         // Take the lowest cost edge.
-        EdgeInf *e = beHeap.front();
+        EdgeInf *e = edgeHeap.front();
 
         // Pop the lowest cost edge off of the heap.
-        std::pop_heap(beHeap.begin(), beHeap.end(), beHeapCompare);
-        beHeap.pop_back();
+        std::pop_heap(edgeHeap.begin(), edgeHeap.end(), edgeHeapCompare);
+        edgeHeap.pop_back();
 
         // Find the sets of terminals that each of the trees connects.
         VertexSetList::iterator s1 = findSet(e->m_vert1->sptfRoot());

@@ -33,6 +33,12 @@ Description: Unpublished source code accompanying the article by Petru Marginean
 #include <cstdio>
 #include <iomanip>
 
+#if defined(WIN32) || defined(_WIN32) || defined(__WIN32__)
+// Keep the Windows SDK out of namespace topology: on MSVC ARM64 winbase.h's
+// Interlocked helpers otherwise become topology:: functions and fail to compile.
+#include <windows.h>
+#endif
+
 namespace topology {
 inline std::string NowTime();
 
@@ -172,8 +178,6 @@ class FILELOG_DECLSPEC FILELog : public Log<Output2FILE> {};
     else FILELog().flush()
 
 #if defined(WIN32) || defined(_WIN32) || defined(__WIN32__)
-
-#include <windows.h>
 
 inline std::string NowTime()
 {

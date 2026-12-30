@@ -46,7 +46,6 @@ ltmain.sh
 
 libcola/config.h.in
 libcola/stamp-h1
-libcola/config.h
 libcola/config.h.in~
 
 diff
@@ -54,7 +53,14 @@ diff
 */tests/*
 !*/tests/*.cpp
 !*/tests/*.h
+!*/tests/*.md
 !*/tests/Makefile.am
+!*/tests/CMakeLists.txt
+!*/tests/new/
+!*/tests/new/**
+!*/tests/scenes/
+!*/tests/scenes/**
+!*/tests/msctests
 !libdialect/tests/swig_tests
 libdialect/tests/swig_tests/output/*
 !libdialect/tests/swig_tests/output/README.txt
@@ -70,3 +76,7 @@ adaptagrams*
 swig-worked
 test-driver
 
+# CMake / CLion
+cmake-build-*
+build-java/
+.idea/

@@ -120,17 +120,17 @@ void Block::setUpInConstraints() {
 void Block::setUpOutConstraints() {
     setUpConstraintHeap(out,false);
 }
-void Block::setUpConstraintHeap(PairingHeap<Constraint*,CompareConstraints>* &h,bool in) {
+void Block::setUpConstraintHeap(PairingHeap<Constraint*,CompareConstraints>* &h,bool isIn) {
     delete h;
     h = new PairingHeap<Constraint*,CompareConstraints>();
     for (Vit i=vars->begin();i!=vars->end();++i) {
         Variable *v=*i;
-        std::vector<Constraint*> *cs=in?&(v->in):&(v->out);
+        std::vector<Constraint*> *cs=isIn?&(v->in):&(v->out);
         for (Cit j=cs->begin();j!=cs->end();++j) {
             Constraint *c=*j;
             c->timeStamp=blocks->blockTimeCtr;
-            if ( ((c->left->block != this) && in) || 
-                 ((c->right->block != this) && !in) )
+            if ( ((c->left->block != this) && isIn) || 
+                 ((c->right->block != this) && !isIn) )
             {
                 h->insert(c);
             }

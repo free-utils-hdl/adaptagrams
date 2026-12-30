@@ -63,7 +63,7 @@ size_t Side::findNodeIndex(id_type id) const {
         Node_SP v = m_nodeSeq[i];
         if (v->id() == id) return i;
     }
-    return -1;
+    return static_cast<size_t>(-1);
 }
 
 CardinalDir Side::getForwardDirec(void) const {

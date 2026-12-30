@@ -208,7 +208,7 @@ void ConnRef::setRoutingCheckpoints(const std::vector<Checkpoint>& checkpoints)
 
     for (size_t i = 0; i < m_checkpoints.size(); ++i)
     {
-        VertID ptID(m_id, 2 + i, 
+        VertID ptID(m_id, static_cast<unsigned short>(2 + i), 
                 VertID::PROP_ConnPoint | VertID::PROP_ConnCheckpoint);
         VertInf *vertex = new VertInf(m_router, ptID, m_checkpoints[i].point);
         vertex->visDirections = ConnDirAll;
@@ -249,7 +249,7 @@ void ConnRef::common_updateEndPoint(const unsigned int type, ConnEnd connEnd)
     {
         properties |= VertID::PROP_DummyPinHelper;
     }
-    VertID ptID(m_id, type, properties);
+    VertID ptID(m_id, static_cast<unsigned short>(type), properties);
     if (type == (unsigned int) VertID::src)
     {
         if (m_src_vert)
@@ -1604,7 +1604,7 @@ void splitBranchingSegments(Avoid::Polygon& poly, bool polyIsConn,
             {
                 //db_printf("add to poly %g %g\n", c0.x, c0.y);
                 
-                c0.vn = midVertexNumber(p0, p1, c0);
+                c0.vn = static_cast<unsigned short>(midVertexNumber(p0, p1, c0));
                 j = poly.ps.insert(j, c0);
                 if (j != poly.ps.begin())
                 {
@@ -1617,7 +1617,7 @@ void splitBranchingSegments(Avoid::Polygon& poly, bool polyIsConn,
             {
                 //db_printf("add to poly %g %g\n", c1.x, c1.y);
                 
-                c1.vn = midVertexNumber(p0, p1, c1);
+                c1.vn = static_cast<unsigned short>(midVertexNumber(p0, p1, c1));
                 j = poly.ps.insert(j, c1);
                 if (j != poly.ps.begin())
                 {
@@ -1632,7 +1632,7 @@ void splitBranchingSegments(Avoid::Polygon& poly, bool polyIsConn,
             {
                 //db_printf("add to conn %g %g\n", p0.x, p0.y);
 
-                p0.vn = midVertexNumber(c0, c1, p0);
+                p0.vn = static_cast<unsigned short>(midVertexNumber(c0, c1, p0));
                 i = conn.ps.insert(i, p0);
                 continue;
             }
@@ -1641,7 +1641,7 @@ void splitBranchingSegments(Avoid::Polygon& poly, bool polyIsConn,
             {
                 //db_printf("add to conn %g %g\n", p1.x, p1.y);
 
-                p1.vn = midVertexNumber(c0, c1, p1);
+                p1.vn = static_cast<unsigned short>(midVertexNumber(c0, c1, p1));
                 i = conn.ps.insert(i, p1);
             }
             ++j;
@@ -1867,7 +1867,7 @@ void ConnectorCrossings::countForSegment(size_t cIndex, const bool finalSegment)
             // Initial values here don't matter. They are only used after 
             // being set to sensible values, but we set them to stop a MSVC
             // warning.
-            bool p_dir_back;
+            bool p_dir_back = false;
             int p_dir = 0;
             int trace_c = 0;
             int trace_p = 0;

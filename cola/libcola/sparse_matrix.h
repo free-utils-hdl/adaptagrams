@@ -64,8 +64,8 @@ struct SparseMap {
     size_t nonZeroCount() const {
         return lookup.size();
     }
-    void resize(unsigned n) {
-        this->n = n;
+    void resize(unsigned newSize) {
+        this->n = newSize;
     }
     void clear() {
         lookup.clear();

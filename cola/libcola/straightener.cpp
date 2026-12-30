@@ -175,7 +175,7 @@ namespace straightener {
         }
         delete [] xs;
         delete [] ys;
-        n=rxs.size();
+        n=static_cast<unsigned>(rxs.size());
         COLA_ASSERT(rys.size()==n);
         xs = new double[n];
         ys = new double[n];
@@ -220,18 +220,18 @@ namespace straightener {
             }
             for(set<pair<double,unsigned> >::iterator j=pntsOnLineSegment.begin();j!=pntsOnLineSegment.end();j++) {
                 if(allActive && nodes[j->second]->active) {
-                    activePath.push_back(path.size());
+                    activePath.push_back(static_cast<unsigned>(path.size()));
                 }
                 path.push_back(j->second);
             }
             //printf("\n");
         }
-        activePath.push_back(path.size());
+        activePath.push_back(static_cast<unsigned>(path.size()));
         path.push_back(endNode);
         COLA_ASSERT(ds.empty());
     }
     void Edge::createRouteFromPath(std::vector<Node *> const & nodes) {
-        Route* r=new Route(path.size());
+        Route* r=new Route(static_cast<unsigned>(path.size()));
 #ifdef STRAIGHTENER_DEBUG
         //printf("Route:");
 #endif
@@ -336,8 +336,8 @@ namespace straightener {
             // range of (pos,conjpos), rather than creating new ones.
             // Would require some sort of quad-tree structure
             Node* d=dim==vpsc::HORIZONTAL?
-                new Node(nodes.size(),pos,conjpos,e):
-                new Node(nodes.size(),conjpos,pos,e);
+                new Node(static_cast<unsigned>(nodes.size()),pos,conjpos,e):
+                new Node(static_cast<unsigned>(nodes.size()),conjpos,pos,e);
             L.push_back(d);
             nodes.push_back(d);
         }
@@ -357,8 +357,8 @@ namespace straightener {
             //if(r!=nullptr&&(e->startNode==r->id||e->endNode==r->id)) continue;
             //cerr << "edge("<<e->startNode<<","<<e->endNode<<",pts="<<e->pts<<")"<<endl;
             Node* d=dim==vpsc::HORIZONTAL?
-                new Node(nodes.size(),pos,conjpos,e):
-                new Node(nodes.size(),conjpos,pos,e);
+                new Node(static_cast<unsigned>(nodes.size()),pos,conjpos,e):
+                new Node(static_cast<unsigned>(nodes.size()),conjpos,pos,e);
             L.push_back(d);
             nodes.push_back(d);
         }
@@ -487,8 +487,8 @@ namespace straightener {
                 // for each dummy node w in L:
                 //   if w left of v create constraints l<w, w<v    
                 //   if w right of v create constraints v<w, w<r
-                for(vector<Node*>::iterator i=L.begin();i!=L.end();i++) {
-                    Node* w=*i;
+                for(vector<Node*>::iterator lit=L.begin();lit!=L.end();lit++) {
+                    Node* w=*lit;
                     if(w->dummy) {
                         // node is on an edge
                         Edge *edge=w->edge;
@@ -521,7 +521,7 @@ namespace straightener {
 #ifdef STRAIGHTENER_DEBUG
                     printf("EdgeOpen@%f,eid=%d,(u,v)=(%d,%d)\n", e->pos,e->e->id,e->e->startNode,e->e->endNode);
 #endif
-                    e->e->openInd=openEdges.size();
+                    e->e->openInd=static_cast<unsigned>(openEdges.size());
                     openEdges.push_back(e->e);
                 }
             } else {
@@ -533,10 +533,10 @@ namespace straightener {
 #ifdef STRAIGHTENER_DEBUG
                     printf("EdgeClose@%f,eid=%d,(u,v)=(%d,%d)\n", e->pos,e->e->id,e->e->startNode,e->e->endNode);
 #endif                    
-                    unsigned i=e->e->openInd;
+                    unsigned openInd=e->e->openInd;
                     COLA_ASSERT(openEdges.size()>0);
-                    openEdges[i]=openEdges[openEdges.size()-1];
-                    openEdges[i]->openInd=i;
+                    openEdges[openInd]=openEdges[openEdges.size()-1];
+                    openEdges[openInd]->openInd=openInd;
                     openEdges.resize(openEdges.size()-1);
                 }
             }
@@ -576,22 +576,22 @@ namespace straightener {
                 sclusters.push_back(sc);
                 c->computeBoundary(rs);
                 // create a chain of dummy nodes for the boundary
-                Node* first = new Node(nodes.size(),c->hullX[0],c->hullY[0]);
+                Node* first = new Node(static_cast<unsigned>(nodes.size()),c->hullX[0],c->hullY[0]);
                 nodes.push_back(first);
                 Node* u = first;
-                unsigned i=1;
-                for(;i<c->hullX.size();i++) {
-                    Node* v = new Node(nodes.size(),c->hullX[i],c->hullY[i]);
+                unsigned idx=1;
+                for(;idx<c->hullX.size();idx++) {
+                    Node* v = new Node(static_cast<unsigned>(nodes.size()),c->hullX[idx],c->hullY[idx]);
                     nodes.push_back(v);
-                    Edge* e = new Edge(edges.size(),u->id,v->id,
-                                c->hullX[i-1],c->hullY[i-1],c->hullX[i],c->hullY[i]);
+                    Edge* e = new Edge(static_cast<unsigned>(edges.size()),u->id,v->id,
+                                c->hullX[idx-1],c->hullY[idx-1],c->hullX[idx],c->hullY[idx]);
                     edges.push_back(e);
                     sc->boundary.push_back(e);
                     u=v;
                 }
                 edges.push_back(
-                        new Edge(edges.size(),u->id,first->id,
-                            c->hullX[i-1],c->hullY[i-1],c->hullX[0],c->hullY[0]));
+                        new Edge(static_cast<unsigned>(edges.size()),u->id,first->id,
+                            c->hullX[idx-1],c->hullY[idx-1],c->hullX[0],c->hullY[0]));
             }
         }
     }
@@ -633,7 +633,7 @@ namespace straightener {
           vs(vs), 
           lvs(lvs) 
     {
-        unsigned n=rs.size();
+        unsigned n=static_cast<unsigned>(rs.size());
         for (unsigned i=0;i<n;i++) {
             nodes.push_back(new straightener::Node(i,rs[i]));
         }
@@ -642,7 +642,7 @@ namespace straightener {
         // after generateConstraints we have new dummy nodes at the end of snodes and
         // constraints in cs
         //   need to create variables for dummy nodes in lvs and constraints in lcs
-        N=nodes.size();
+        N=static_cast<unsigned>(nodes.size());
         g.resize(N);
         coords.resize(N);
         for(unsigned i=0;i<n;i++) {
@@ -701,7 +701,7 @@ namespace straightener {
             }
         }
     }
-    double Straightener::computeStress(std::valarray<double> const &coords) {
+    double Straightener::computeStress(std::valarray<double> const &coordValues) {
         double stress=0;
         for(unsigned i=0;i<edges.size();i++) {
             vector<unsigned>& path=edges[i]->path;
@@ -710,15 +710,15 @@ namespace straightener {
                 unsigned u=path[j-1], v=path[j];
                 double x1,x2,y1,y2;
                 if(dim==vpsc::HORIZONTAL) {
-                    x1=coords[u];
-                    x2=coords[v];
+                    x1=coordValues[u];
+                    x2=coordValues[v];
                     y1=nodes[u]->pos[1];
                     y2=nodes[v]->pos[1];
                 } else {
                     x1=nodes[u]->pos[0];
                     x2=nodes[v]->pos[0];
-                    y1=coords[u];
-                    y2=coords[v];
+                    y1=coordValues[u];
+                    y2=coordValues[v];
                 }
                 double dx=x1-x2, dy=y1-y2;
                 double dx2=dx*dx, dy2=dy*dy;
@@ -728,9 +728,9 @@ namespace straightener {
         }
         return strength*stress;
     }
-    double Straightener::computeStress2(std::valarray<double> const &coords)
+    double Straightener::computeStress2(std::valarray<double> const &coordValues)
     {
-        COLA_UNUSED(coords);
+        COLA_UNUSED(coordValues);
 
         double stress=0;
         for(unsigned i=0;i<edges.size();i++) {

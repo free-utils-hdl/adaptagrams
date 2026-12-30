@@ -322,7 +322,7 @@ void ColaTopologyAddon::makeFeasible(bool generateNonOverlapConstraints,
     if (generateNonOverlapConstraints)
     {
         // Set up topologyNodes:
-        unsigned nodesTotal = boundingBoxes.size();
+        unsigned nodesTotal = static_cast<unsigned>(boundingBoxes.size());
         topologyNodes = topology::Nodes(nodesTotal);
         for (unsigned id = 0; id < nodesTotal; ++id)
         {

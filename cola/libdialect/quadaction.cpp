@@ -245,7 +245,7 @@ Assignments Arrangement::computeNAssignments(unsigned N) const {
     // Let f be the number of "free" Nbrs, i.e. those in the interiors
     // of the quadrants.
     int f = 0;
-    for (unsigned i = 0; i < 4; ++i) f += quads[i]->size();
+    for (unsigned i = 0; i < 4; ++i) f += static_cast<int>(quads[i]->size());
     // If f < n, then there are n > 0 semiaxes waiting to be filled before
     // we have an N-assignment, but this node has fewer than n free nbrs,
     // so there is no way to make an N-assignment.

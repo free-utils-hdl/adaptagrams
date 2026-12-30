@@ -162,8 +162,8 @@ ACALayout::ACALayout(
         TestConvergence *doneTest,
         PreIteration *preIteration)
     : m_graph(nullptr),
-      m_n(rs.size()),
-      m_m(es.size()),
+      m_n(static_cast<int>(rs.size())),
+      m_m(static_cast<int>(es.size())),
       m_rs(rs),
       m_es(es),
       m_ccs(ccs),
@@ -217,8 +217,8 @@ ACALayout::ACALayout(std::shared_ptr<dialect::Graph> G)
 {
     // Cola Graph Rep:
     ColaGraphRep &colaRep = G->updateColaGraphRep();
-    m_n = colaRep.rs.size();
-    m_m = colaRep.es.size();
+    m_n = static_cast<int>(colaRep.rs.size());
+    m_m = static_cast<int>(colaRep.es.size());
     m_rs = colaRep.rs;
     m_es = colaRep.es;
     m_ccs.push_back(&G->getSepMatrix());
@@ -474,8 +474,8 @@ std::string ACALayout::writeStateForNodeIds(id_type id1, id_type id2)
            ix2 = cgr.id2ix.at(id2);
     ss << "Node of ID " << id1 << " has index " << ix1 << std::endl;
     ss << "Node of ID " << id2 << " has index " << ix2 << std::endl;
-    ss << "State for indices (" << ix1 << ", " << ix2 << "): " << (*m_alignmentState)(ix1, ix2) << std::endl;
-    ss << "State for indices (" << ix2 << ", " << ix1 << "): " << (*m_alignmentState)(ix2, ix1) << std::endl;
+    ss << "State for indices (" << ix1 << ", " << ix2 << "): " << (*m_alignmentState)(static_cast<int>(ix1), static_cast<int>(ix2)) << std::endl;
+    ss << "State for indices (" << ix2 << ", " << ix1 << "): " << (*m_alignmentState)(static_cast<int>(ix2), static_cast<int>(ix1)) << std::endl;
     return ss.str();
 }
 
@@ -496,7 +496,7 @@ void ACALayout::computeDegrees(void)
     }
     // Find the leaves and degree-2 nodes.
     for (int i = 0; i < m_n; ++i) {
-        int c = m_nbrs.count(i);
+        int c = static_cast<int>(m_nbrs.count(i));
         if (c == 1) m_leaves.insert(i);
         if (c == 2) m_deg2Nodes.insert(i);
     }
@@ -546,8 +546,8 @@ void ACALayout::generateVPSCConstraints(void)
         cc->generateSeparationConstraints(vpsc::YDIM, m_yvs, ycs, m_rs);
     }
     // Compute how many auxiliary vars we got.
-    m_numExtraXVars = m_xvs.size() - m_n;
-    m_numExtraYVars = m_yvs.size() - m_n;
+    m_numExtraXVars = static_cast<int>(m_xvs.size()) - m_n;
+    m_numExtraYVars = static_cast<int>(m_yvs.size()) - m_n;
     // In each dimension, the rectangle vector needs nullptr placeholders to make
     // it the same length as the vector of variables. This is so that when ACA
     // generates guideline variables for alignments, it can create corresponding
@@ -817,7 +817,7 @@ bool ACALayout::layoutIfAppropriate(void)
     m_didLayoutForLastAlignment = false;
     // TODO: Try something more sophisticated; maybe make stress measurement
     // an option.
-    unsigned N = m_ordAligns.size();
+    unsigned N = static_cast<unsigned>(m_ordAligns.size());
     if (N > 0 && N % m_layoutPeriod == 0) {
         layoutWithCurrentConstraints();
         m_didLayoutForLastAlignment = true;
@@ -913,9 +913,9 @@ bool ACALayout::allOrNothing(OrderedAlignments oas)
 // Record lengths of variable and constraint vectors, so we can restore them later.
 void ACALayout::pushState(void)
 {
-    unsigned nxv=m_xvs.size(), nyv=m_yvs.size(),
-             nxc=m_xcs.size(), nyc=m_ycs.size(),
-             nxr=m_xrs.size(), nyr=m_yrs.size();
+    unsigned nxv=static_cast<unsigned>(m_xvs.size()), nyv=static_cast<unsigned>(m_yvs.size()),
+             nxc=static_cast<unsigned>(m_xcs.size()), nyc=static_cast<unsigned>(m_ycs.size()),
+             nxr=static_cast<unsigned>(m_xrs.size()), nyr=static_cast<unsigned>(m_yrs.size());
     m_sizeStack.push_back(nxv);
     m_sizeStack.push_back(nyv);
     m_sizeStack.push_back(nxc);
@@ -1017,8 +1017,8 @@ void ACALayout::removeNewEdgeShapesAccordingToStateStack(void)
     unsigned nyv=m_sizeStack[N-5];
     unsigned nxv=m_sizeStack[N-6];
     // And how many are there now?
-    unsigned Nyv = m_yvs.size();
-    unsigned Nxv = m_xvs.size();
+    unsigned Nyv = static_cast<unsigned>(m_yvs.size());
+    unsigned Nxv = static_cast<unsigned>(m_xvs.size());
     // Revert the data structures that grow with addition
     // of edge shapes.
     // x-dimension
@@ -1106,7 +1106,7 @@ void ACALayout::recomputeEdgeShapes(Dim dim)
     int e = horiz ? m_numExtraYVars : m_numExtraXVars;
     int b = m_n + e;
     vpsc::Variables &vs = horiz ? m_yvs : m_xvs;
-    int N = vs.size();
+    int N = static_cast<int>(vs.size());
     std::map<int,int> &gi2ei = horiz ? m_yGuidelineIndexToEdgeIndex :
                                        m_xGuidelineIndexToEdgeIndex;
     vpsc::Rectangles &rs = horiz ? m_yrs : m_xrs;
@@ -1379,11 +1379,11 @@ bool ACALayout::applyIfFeasible(OrderedAlignment *oa)
     // New rectangle for aligned edge:
     Rectangle *newRect = makeRectForOA(oa);
     alnr.push_back(newRect);
-    int newRectIndex = alnv.size()-1;
+    int newRectIndex = static_cast<int>(alnv.size())-1;
     gi2ei.insert(std::pair<int,int>(newRectIndex,oa->edgeIndex));
     alnnocs->addShape(newRectIndex, newRect->width()/2.0, newRect->height()/2.0, 1, exemptionSetForEdge(oa->edgeIndex));
     m_extendedRS.push_back(newRect);
-    auxRectToExtRS.insert(std::pair<int,int>(newRectIndex,m_extendedRS.size()-1));
+    auxRectToExtRS.insert(std::pair<int,int>(newRectIndex,static_cast<int>(m_extendedRS.size())-1));
     // Save this state. We will return to this state if the OrderedAlignment
     // in question turns out to be feasible, and we want to keep it.
     pushState();
@@ -1475,7 +1475,7 @@ vpsc::IncSolver *ACALayout::satisfy(Variables &vs, Constraints &cs, bool &sat)
         solv->satisfy();
 #endif
         sat = true;
-    } catch (UnsatisfiedConstraint uc) {
+    } catch (UnsatisfiedConstraint) {
         sat = false;
     }
     for (Constraints::iterator it=cs.begin(); it!=cs.end(); ++it) {
@@ -1939,15 +1939,15 @@ void ACALayout::outputInstanceToSVG(std::string instanceName)
             "inkscape:label=\"Rects\">\n");
     for (size_t i = 0; i < m_rs.size(); ++i)
     {
-        double minX = m_rs[i]->getMinX();
-        double maxX = m_rs[i]->getMaxX();
-        double minY = m_rs[i]->getMinY();
-        double maxY = m_rs[i]->getMaxY();
+        double rectMinX = m_rs[i]->getMinX();
+        double rectMaxX = m_rs[i]->getMaxX();
+        double rectMinY = m_rs[i]->getMinY();
+        double rectMaxY = m_rs[i]->getMaxY();
     
         fprintf(fp, "<rect id=\"rect-%u\" x=\"%g\" y=\"%g\" width=\"%g\" "
                 "height=\"%g\" style=\"stroke-width: 1px; stroke: black; "
                 "fill: %s; fill-opacity: 0.3;\" />\n",
-                (unsigned) i, minX, minY, maxX - minX, maxY - minY,
+                (unsigned) i, rectMinX, rectMinY, rectMaxX - rectMinX, rectMaxY - rectMinY,
                 m_ignoreNodeForOPWithOffsets[i] ? "red" : "blue");
     }
     fprintf(fp, "</g>\n");

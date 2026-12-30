@@ -61,8 +61,6 @@ bool checkResult(unsigned n, Variable *a[], unsigned m, Constraint *c[], double 
 	mosek_delete(menv);
 #endif
 	for(unsigned i=0;i<n;i++) {
-		char s=',';
-		if(i==n-1) s='\n';
 #ifdef MOSEK_AVAILABLE
 		//printf("%f(%f)%c",a[i]->finalPosition,x[i],s);
 		if(!(approxEquals(a[i]->finalPosition,x[i]))) {
@@ -521,7 +519,9 @@ new Constraint(a[3],a[4],3)};
 
 	//double expected[]={-1,2,5,5,8};
 	unsigned int n = sizeof(a)/sizeof(Variable*);
+	(void) n;
 	unsigned int m = sizeof(c)/sizeof(Constraint*);
+	(void) m;
 	//dumpMatlabProblem(n,a,m,c);
 	assert(checkResult(n,a,m,c,nullptr));
 	cout << "Test 12... done." << endl;
@@ -553,7 +553,9 @@ new Constraint(a[3],a[4],3)};
 
 	//double expected[]={-1,2,5,5,8};
 	unsigned int n = sizeof(a)/sizeof(Variable*);
+	(void) n;
 	unsigned int m = sizeof(c)/sizeof(Constraint*);
+	(void) m;
 	//dumpMatlabProblem(n,a,m,c);
 	assert(checkResult(n,a,m,c,nullptr));
 	cout << "Test 13... done." << endl;
@@ -574,11 +576,11 @@ void rand_test(unsigned n, unsigned m) {
 		}
 	}
 	Constraint **acs=new Constraint*[cs.size()];
-	for(unsigned i=0;i<cs.size();i++) {
+	for(unsigned i=0;i<static_cast<unsigned>(cs.size());i++) {
 		acs[i]=cs[i];
 	}
 	try {
-		if(!checkResult(n,a,cs.size(),acs)) {
+		if(!checkResult(n,a,static_cast<unsigned>(cs.size()),acs)) {
 			throw "Check failed!";
 		}
 	} catch (char const *msg) {
@@ -640,7 +642,7 @@ void rand_test(unsigned n, unsigned m) {
 	delete [] acs;
 }
 int main() {
-	srand(time(nullptr));
+	srand(static_cast<unsigned int>(time(nullptr)));
 	test10();
 	test2();
 	test3();

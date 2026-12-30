@@ -30,9 +30,9 @@ ShapePair::ShapePair(unsigned ind1, unsigned ind2)
 {
     COLA_ASSERT(ind1 != ind2);
     // Assign the lesser value to m_index1.
-    m_index1 = (ind1 < ind2) ? ind1 : ind2;
+    m_index1 = static_cast<unsigned short>((ind1 < ind2) ? ind1 : ind2);
     // Assign the greater value to m_index2.
-    m_index2 = (ind1 > ind2) ? ind1 : ind2;
+    m_index2 = static_cast<unsigned short>((ind1 > ind2) ? ind1 : ind2);
 }
 
 bool ShapePair::operator<(const ShapePair& rhs) const

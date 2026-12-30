@@ -96,15 +96,15 @@ struct Matrix2d {
         s += "\n  ";
         char buffer [21];
         for (int j=0; j<cols; j++) {
-            sprintf(buffer," %2d",j);
+            snprintf(buffer, sizeof(buffer)," %2d",j);
             s += std::string(buffer);
         }
         for (int i=0; i<rows; i++) {
             s += "\n";
-            sprintf(buffer,"%2d",i);
+            snprintf(buffer, sizeof(buffer),"%2d",i);
             s += std::string(buffer);
             for (int j=0; j<cols; j++) {
-                sprintf(buffer," %2d",data[i*cols+j]);
+                snprintf(buffer, sizeof(buffer)," %2d",data[i*cols+j]);
                 s += std::string(buffer);
             }
         }
@@ -236,7 +236,7 @@ std::vector<std::vector<T>> partition(std::vector<T> items, std::function<double
             // Difference is too much. Record the current part
             // and begin a new one for this item.
             parts.push_back(part);
-            part = {item};
+            part.assign(1, item);
             avg = k;
             n = 1;
         }

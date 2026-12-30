@@ -645,6 +645,7 @@ static void processLayoutConstraintEvent(LayoutScanlineNodeSet& scanline,
         size_t result;
         result = scanline.erase(v);
         COLA_ASSERT(result == 1);
+        (void) result;  // Avoid warning when COLA_ASSERT() is compiled out.
         delete v;
     }
 
@@ -1095,7 +1096,7 @@ static void buildOrthogonalLayoutSegments(Router *router,
                         {
                             minLim = std::max(minLim, shapeMin);
                             maxLim = std::min(maxLim, shapeMax);
-                            endsInShapeIndexes.push_back(k);
+                            endsInShapeIndexes.push_back(static_cast<int>(k));
                             continue;
                         }
                         if (last && insideLayoutObstacleBounds(displayRoute.ps[i],
@@ -1103,7 +1104,7 @@ static void buildOrthogonalLayoutSegments(Router *router,
                         {
                             minLim = std::max(minLim, shapeMin);
                             maxLim = std::min(maxLim, shapeMax);
-                            endsInShapeIndexes.push_back(k);
+                            endsInShapeIndexes.push_back(static_cast<int>(k));
                         }
                     }
                     }
@@ -1230,7 +1231,9 @@ static void setupOrthogonalLayoutConstraints(Router *router,
 {
     COLA_UNUSED(router);
 
+#ifdef ORTHOG_TOPOLOGY_DEBUG
     int count = 1;
+#endif
     if (segmentList.empty())
     {
         // There are no segments, so we can just return now.
@@ -1276,7 +1279,7 @@ static void setupOrthogonalLayoutConstraints(Router *router,
 
         obstacle.createSolverVariable();
         vs.push_back(obstacle.variable);
-        unsigned index = vs.size() - 1;
+        unsigned index = static_cast<unsigned>(vs.size() - 1);
         bool reverse = false;
         unsigned colaIndex = idMap.mappingForVariable(obstacle.shape()->id(),
                 reverse);
@@ -1289,8 +1292,8 @@ static void setupOrthogonalLayoutConstraints(Router *router,
         // different sizes.
         if (colaIndex < rs.size())
         {
-            double offset = rs[colaIndex]->getCentreD(dim) -
-                    obstacleVector[i].centre()[dim];
+            double offset = rs[colaIndex]->getCentreD(static_cast<unsigned>(dim)) -
+                    obstacleVector[i].centre()[static_cast<unsigned>(dim)];
             if (fabs(offset) > 0.001)
             {
                 offsetsVector[i] = offset;
@@ -1438,13 +1441,13 @@ static void setupOrthogonalLayoutConstraints(Router *router,
         while (needsSolving)
         {
             // Solve with this constraint set.
-            vpsc::Constraints nonRedundantCs =
+            vpsc::Constraints reducedCs =
                     constraintsRemovingRedundantEqualities(vs, valid);
-            vpsc::IncSolver vpscInstance(vs, nonRedundantCs);
+            vpsc::IncSolver innerSolver(vs, reducedCs);
 #ifdef ORTHOG_TOPOLOGY_DEBUG
             fprintf(stderr, "Solving...!\n");
 #endif
-            vpscInstance.satisfy();
+            innerSolver.satisfy();
             needsSolving = false;
 
             for (vpsc::Constraints::iterator it = valid.begin();
@@ -1553,7 +1556,9 @@ static void setupOrthogonalLayoutConstraints(Router *router,
             filename << "layout-" << dim << "-" << std::setfill('0') << std::setw(3) << count;
             router->outputDiagramSVG(filename.str().c_str(), lineReps);
 #endif
+#ifdef ORTHOG_TOPOLOGY_DEBUG
             ++count;
+#endif
         }
     }
 

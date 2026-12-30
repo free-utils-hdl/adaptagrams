@@ -56,7 +56,7 @@ Box::~Box()
 bool Box::empty(void) const
 {
     // values will be nonnegative so can sum to check if empty.
-    int total = m_min[vpsc::XDIM] + m_max[vpsc::XDIM] + 
+    double total = m_min[vpsc::XDIM] + m_max[vpsc::XDIM] + 
             m_min[vpsc::YDIM] + m_max[vpsc::YDIM];
     return (total == 0);
 }
