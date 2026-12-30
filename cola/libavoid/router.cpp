@@ -1620,7 +1620,7 @@ class CmpOrderedConnCostRef
         }
         bool operator() (const ConnCostRef& u, const ConnCostRef& v) const
         {
-            return (u.first < v.first);
+            return (u.first > v.first);
         }
 };
 typedef std::list<ConnCostRef> ConnCostRefList;
@@ -1720,8 +1720,13 @@ void Router::improveCrossings(void)
     for (ConnCostRefSetList::iterator setIt = crossingConnsGroups.begin();
          setIt != crossingConnsGroups.end(); ++setIt)
     {
-        // Sort the connectors we will be rerouting from lowest to
-        // highest cost.
+        // Sort the connectors we will be rerouting from highest to
+        // lowest cost, so pass 2 reroutes the most expensive connector
+        // first.  It then gets its pick of the pins and channels that
+        // avoid the crossing, and the cheaper connectors give way around
+        // it.  With the opposite order a cheaper connector claimed the
+        // free pin of the destination first and the expensive one stayed
+        // on a crossing (Aksem #108: two crossings instead of one).
         ConnCostRefList orderedConnList(setIt->begin(), setIt->end());
         orderedConnList.sort(CmpOrderedConnCostRef());
 

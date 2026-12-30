@@ -175,6 +175,7 @@ set(NEW_TEST_CASES
     clusterLifetime
     connectionPinCost
     connectorChanges
+    crossingPenalty
     determinism
     fixedRoute
     hasValidRoute
@@ -196,8 +197,11 @@ set(NEW_TEST_CASES
     vpsc
     weightedAStar
     orthogonal/coincidentPins
+    orthogonal/collinearFixedSegments
     orthogonal/hierarchical
+    orthogonal/lastStepPenalties
     orthogonal/nudging
+    orthogonal/nudgingGivenRoutes
     orthogonal/nudgingRoutePairs
     orthogonal/oneSidedChannels
     orthogonal/pinChoiceCrossings

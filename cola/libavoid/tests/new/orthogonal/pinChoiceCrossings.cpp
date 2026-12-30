@@ -47,7 +47,6 @@ TEST_P(PinChoiceCrossings, FewestCrossings) {
     router.setRoutingOption(nudgeOrthogonalTouchingColinearSegments, false);
     router.setRoutingOption(performUnifyingNudgingPreprocessingStep, true);
     router.setRoutingOption(nudgeSharedPathsWithCommonEndPoint, true);
-    router.setRoutingOption(choosePinsByCrossingCount, true);
 
     Rectangle r1(Point(0, 0), Point(100, 50));
     Rectangle r2(Point(0, 100), Point(100, 150));
@@ -95,12 +94,11 @@ TEST_P(PinChoiceCrossings, FewestCrossings) {
     EXPECT_LE(properCrossings(conns), 1) << routes;
 }
 
-// Reproduces https://github.com/Aksem/adaptagrams/issues/108. The option
-// choosePinsByCrossingCount is set above, but this scene uses exclusive pins
-// on s3 and s6, and swapping two connectors between exclusive pins is not
-// implemented yet; the routes still cross twice. Disabled until that part of
-// #108 is resolved.
-INSTANTIATE_TEST_SUITE_P(DISABLED_Penalties, PinChoiceCrossings,
+// The scene of https://github.com/Aksem/adaptagrams/issues/108. The connectors
+// are rerouted one at a time, and each has to see the crossings at the last
+// step to each pin: if they aren't counted there, the connectors to s6 take the
+// pins that make the routes cross twice.
+INSTANTIATE_TEST_SUITE_P(Penalties, PinChoiceCrossings,
         ::testing::Values(10.0, 100.0),
         [](const ::testing::TestParamInfo<double>& info) {
             return "Penalty" + std::to_string(static_cast<int>(info.param));
