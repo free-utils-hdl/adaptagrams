@@ -768,7 +768,8 @@ std::pair<JunctionRef *, ConnRef *> ConnRef::splitAtSegment(
     ConnRef *newConn = nullptr;
     JunctionRef *newJunction = nullptr;
 
-    if (m_display_route.size() > segmentN)
+    // segmentN is one-based, so there is no segment 0.
+    if (segmentN > 0 && m_display_route.size() > segmentN)
     {
         // Position the junction at the midpoint of the desired segment.
         Point junctionPos = midpoint(m_display_route.at(segmentN - 1),
@@ -778,15 +779,22 @@ std::pair<JunctionRef *, ConnRef *> ConnRef::splitAtSegment(
         newJunction = new JunctionRef(router(), junctionPos);
         router()->addJunction(newJunction);
         newJunction->preferOrthogonalDimension(
-                (m_display_route.at(segmentN - 1).x == 
+                (m_display_route.at(segmentN - 1).x ==
                     m_display_route.at(segmentN).x) ? YDIM : XDIM);
 
         // Create a new connection routing from the junction to the original
-        // connector's endpoint.
+        // connector's endpoint.  The destination is not always stored in
+        // m_dst_connend: for a free point that pointer is null, and the
+        // endpoint only exists as the destination vertex.  endpointConnEnds()
+        // returns a ConnEnd of the right kind for points, pins and junctions.
         ConnEnd newConnSrc = ConnEnd(newJunction);
-        ConnEnd newConnDst = *m_dst_connend;
+        ConnEnd newConnDst = endpointConnEnds().second;
         newConn = new ConnRef(router(), newConnSrc, newConnDst);
-        
+        // The new connector must keep this connector's routing type.  In a
+        // mixed router, the ConnRef constructor picks router->validConnType(),
+        // which can differ from the type selected with setRoutingType().
+        newConn->setRoutingType(routingType());
+
         // Reroute the endpoint of the original connector to attach to the
         // new junction.
         ConnEnd oldConnDst = ConnEnd(newJunction);

@@ -131,6 +131,13 @@ class AVOID_EXPORT VertInf
         // directionFrom() sees this vertex in a direction from another only
         // when their coordinates differ by more than this.
         static constexpr double directionEpsilon = 0.000001;
+
+        // For a connection pin on a junction that asked for a preference
+        // (JunctionRef::preferOrthogonalDimension()): the dimension XDIM or
+        // YDIM that the first/last segment of routes using this pin should
+        // preferably follow, or -1 when there is no preference.  The router
+        // charges a small cost in cost() for the other orientation.
+        int preferredOrthogonalDimension = -1;
         // Checks if this vertex has the target as a visibility neighbour.
         EdgeInf *hasNeighbour(VertInf *target, bool orthogonal) const;
         void orphan(void);

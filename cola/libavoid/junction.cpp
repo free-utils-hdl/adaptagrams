@@ -39,7 +39,8 @@ JunctionRef::JunctionRef(Router *router, Point position, const unsigned int id)
     : Obstacle(router, makeRectangle(router, position), id),
       m_position(position),
       m_recommended_position(position),
-      m_position_fixed(false)
+      m_position_fixed(false),
+      m_preferred_orthogonal_dimension(-1)
 {
     // For Junctions we use a single non-exclusive pin.
     ShapeConnectionPin *pin = new Avoid::ShapeConnectionPin(this,
@@ -96,23 +97,32 @@ bool JunctionRef::positionFixed(void) const
 
 void JunctionRef::preferOrthogonalDimension(const size_t dim)
 {
-    const double smallPenalty = 1.0;
-    for (ShapeConnectionPinSet::iterator curr = 
+    // A non-fixed junction has a single pin visible in all directions, so
+    // there were no directional pins for the old connection-cost loop below
+    // to prefer.  Record the dimension on the junction's pin vertices instead;
+    // the router's A* cost() then charges a small penalty when the first or
+    // last segment leaves or enters the junction in the other dimension.
+    m_preferred_orthogonal_dimension = (int)dim;
+    for (ShapeConnectionPinSet::iterator curr =
             m_connection_pins.begin(); curr != m_connection_pins.end(); ++curr)
     {
         ShapeConnectionPin *pin = *curr;
+        if (pin->m_vertex)
+        {
+            pin->m_vertex->preferredOrthogonalDimension = (int)dim;
+        }
         if (dim == YDIM)
         {
             if (pin->directions() & (ConnDirLeft | ConnDirRight))
             {
-                pin->setConnectionCost(smallPenalty);
+                pin->setConnectionCost(1.0);
             }
         }
         else if (dim == XDIM)
         {
             if (pin->directions() & (ConnDirUp | ConnDirDown))
             {
-                pin->setConnectionCost(smallPenalty);
+                pin->setConnectionCost(1.0);
             }
         }
     }
@@ -225,14 +235,14 @@ ConnRef *JunctionRef::removeJunctionAndMergeConnectors(void)
         return nullptr;
     }
     // Determine its endpoint that is not attached to the junction.
-    ConnEnd *connEnd2Other = (conn2->m_src_connend == connEnd2) ?
+    ConnEnd *connEnd2Other = (conn2->m_src_connend == connEnd2) ? 
             conn2->m_dst_connend : conn2->m_src_connend;
     if (connEnd2Other == nullptr)
     {
         // If it doesn't have a valid other endpoint, then ignore.
         return nullptr;
     }
-    // Modify the first connector's junction endpoint to connect to the
+    // Modify the first connector's junction endpoint to connect to the 
     // other end of the second connector.
     m_router->modifyConnector(conn1,
             connEnd1->endpointType(), *connEnd2Other);

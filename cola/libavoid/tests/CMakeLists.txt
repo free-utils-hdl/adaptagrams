@@ -189,6 +189,7 @@ set(NEW_TEST_CASES
     routingCancellation
     rubberBandRouting
     searchState
+    splitAtSegment
     threads
     transformConnectionPins
     visibilityGraphMerges
